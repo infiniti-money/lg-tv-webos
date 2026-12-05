@@ -88,6 +88,7 @@ jobs:
           node scripts/test-permanent-recovery.js
           node scripts/test-adaptive-permanent.js
           node scripts/test-homebrew-boot-sync.js
+          node scripts/test-homebrew-hook-process.js
           sh scripts/test-native-observer.sh
 
 

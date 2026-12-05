@@ -8,3 +8,5 @@ Hook chỉ chạy capture ngắn trước khi trả về; xác minh /proc ancest
 Journal cũ chỉ recover/disarm sau normal startup đã xác minh; nếu không xác minh được giữ journal cho manual recovery. Guardian/Trial vẫn chặn FAILSAFE nghiêm ngặt, watchdog giữ nguyên. Nếu timeout hoặc lỗi disarm. Không tự rearm qua reboot.
 ## Giới hạn
 CI kiểm thử mô phỏng /proc, marker, lock và readiness; cần nghiệm thu trên TV thật: ancestry BusyBox, startup lock, SSH sau boot, cold boot, standby. Không khẳng định đã sửa mất SSH. Không ép xóa FAILSAFE, không cắt nguồn khi active.
+
+- Handoff một lần qua tệp /tmp tạo độc quyền; không chấp nhận gọi worker trực tiếp chỉ bằng tham số. Không coi lỗi đọc /proc là startup đã thoát. Fixture Linux thật dùng bash/flock/run-parts, FD200 và worker detached, Configd giả lập, kiểm tra hook trả về trước Guardian và Guardian chỉ chạy sau readiness 2/2. Không phải kiểm thử SSH/TV thực.

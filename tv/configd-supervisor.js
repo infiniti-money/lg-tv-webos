@@ -35,7 +35,7 @@ function stop(reason){
 var MARK='/tmp/webosbrew_startup',HBLOCK=MARK+'.lock',FAIL='/var/luna/preferences/webosbrew_failsafe';
 var INIT='/var/lib/webosbrew/init.d',HOOK=INIT+'/infiniti-configd-supervisor';
 var startupPaths=['/var/lib/webosbrew/startup.sh','/media/developer/apps/usr/palm/services/org.webosbrew.hbchannel.service/startup.sh','/media/cryptofs/apps/usr/palm/services/org.webosbrew.hbchannel.service/startup.sh'];
-var proof=null;
+var proof=null, T='/tmp/infiniti-configd-boot-proof.json';
 function proc(pid){
   try{var raw=fs.readFileSync('/proc/'+pid+'/stat','utf8'),a=raw.slice(raw.lastIndexOf(')')+2).trim().split(/\s+/);
     if(a[0]==='Z'||a[0]==='X'||!/^\d+$/.test(a[19]||''))return null;
@@ -70,6 +70,8 @@ function lifecycle(p){
     if(exists(HBLOCK)&&!ownsLock(p.pid)){r.hard.push('HOME_BREW_STARTUP_LOCK_CHANGED');return r;}
     r.wait.push('HOME_BREW_STARTUP_IN_PROGRESS');return r;
   }
+  // A missing/unreadable cmdline is not evidence of exit. Wait for /proc to disappear.
+  if(exists('/proc/'+p.pid)){r.wait.push('HOME_BREW_STARTUP_EXIT_UNVERIFIED');return r;}
   if(exists(FAIL)){r.hard.push('HOME_BREW_FAILSAFE_PERSISTENT');return r;}
   if(exists(HBLOCK)){r.hard.push('HOME_BREW_STARTUP_LOCK_REMAINS');return r;}
   return r;
@@ -79,12 +81,16 @@ function captureAndLaunch(){
   if(!exists(P)&&!exists(J))return finish(0);
   var p=capture(process.pid),fd,worker;
   if(!p){log('normal Homebrew hook ancestry unverified; no activation');try{disarm();}catch(e){log(e.message);}return finish(1);}
+  var proofFd,owned=false;
+  function discard(){if(owned){try{fs.unlinkSync(T);}catch(e){}owned=false;}}
   try{
+    proofFd=fs.openSync(T,'wx',384);owned=true;
+    try{fs.writeSync(proofFd,JSON.stringify(p));}finally{fs.closeSync(proofFd);}
     fd=fs.openSync('/tmp/infiniti-configd-supervisor.log','a',384);
     worker=cp.spawn('/usr/bin/node',[__filename,'boot',JSON.stringify(p)],{detached:true,stdio:['ignore',fd,fd]});
-    worker.on('error',function(e){log('supervisor spawn failed: '+e);try{disarm();}catch(x){log(x.message);}process.exitCode=1;});
+    worker.on('error',function(e){discard();log('supervisor spawn failed: '+e);try{disarm();}catch(x){log(x.message);}process.exitCode=1;});
     worker.unref();
-  }catch(e){log('capture launch failed: '+e);try{disarm();}catch(x){log(x.message);}return finish(1);}
+  }catch(e){discard();log('capture launch failed: '+e);try{disarm();}catch(x){log(x.message);}return finish(1);}
   finally{if(typeof fd==='number')fs.closeSync(fd);}
 }
 function probeReadiness(cb){
@@ -142,7 +148,10 @@ function main(){
   if(plan==='busy')return finish(1);
   if(plan==='blocked'){try{disarm();}catch(e){log(e.message);}return finish(1);}
   if(plan==='idle')return finish(0);
-  try{proof=process.argv[2]==='boot'?JSON.parse(process.argv[3]):null;}catch(e){proof=null;}
+  try{
+    // One-time handoff from capture; a bare manual invocation cannot start a lease.
+    if(process.argv[2]==='boot'&&fs.readFileSync(T,'utf8')===process.argv[3]){proof=JSON.parse(process.argv[3]);fs.unlinkSync(T);}
+  }catch(e){proof=null;}
   if(!initialProof(proof)){log('normal Homebrew boot proof rejected; no activation/recovery write');try{disarm();}catch(e){log(e.message);}return finish(1);}
   log('normal Homebrew startup verified; pid='+proof.pid+' start='+proof.start+' boot='+proof.boot);
   log('adaptive readiness started (90s limit)');
@@ -151,7 +160,7 @@ function main(){
   function settle(e){
     if(settled)return;settled=true;clearTimeout(timeout);
     if(e||stopping||(!recoveringBoot&&!exists(P))){stopping=true;log('no activation: '+(e?e.message:'canceled'));try{disarm();}catch(x){log(x.message);}return finish(1);}
-    if(recoveringBoot)return recoverThenExit();
+    if(recoveringBoot){var life=lifecycle(proof);if(life.hard.length||life.wait.length){log('recovery lifecycle changed; journal retained');try{disarm();}catch(e){log(e.message);}return finish(1);}return recoverThenExit();}
     activate();
   }
   policy.readiness(function(cb){if(settled)return;if(recoveringBoot){var r=lifecycle(proof);if(stopping)r.hard.push('SUPERVISOR_STOPPING');return cb(r);}probeReadiness(function(p){if(!settled)cb(p);});},process.uptime,setTimeout,settle,log,90);

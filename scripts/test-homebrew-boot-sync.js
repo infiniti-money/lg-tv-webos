@@ -23,3 +23,5 @@ reset();proof=c.capture(13);procs[10].start='99';assert.strictEqual(c.lifecycle(
 reset();proof=c.capture(13);var ticks=0,ended=false;policy.readiness(function(cb){cb(c.lifecycle(proof));},function(){return ticks;},function(fn){ticks++;fn();},function(e){assert.strictEqual(e.message,'adaptive readiness timeout');ended=true;},function(){},90);assert.ok(ended);assert.strictEqual(ticks,90);
 var hook=fs.readFileSync('tv/legacy-home.sh','utf8');assert.ok(hook.indexOf('capture-hook >>')>=0);assert.ok(src.indexOf("detached:true,stdio:['ignore',fd,fd]")>=0);
 console.log('Homebrew lifecycle: normal ancestry, crash branch, FD200, PID/boot changes, persistent failsafe and 90s timeout passed');
+
+reset();proof=c.capture(13);delete procs[10];present['/proc/10']=true;delete present[F];delete present[L];assert.strictEqual(c.lifecycle(proof).wait[0],'HOME_BREW_STARTUP_EXIT_UNVERIFIED');

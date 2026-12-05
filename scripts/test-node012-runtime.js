@@ -12,5 +12,6 @@ require('./test-permanent-home.js');
 require('./test-permanent-recovery.js');
 require('./test-adaptive-permanent.js');
 require('./test-homebrew-boot-sync.js');
+require('./test-adaptive-boot-provenance.js');
 require('./test-homebrew-hook-process.js');
 console.log('Actual Node 0.12.2 syntax and Configd/Resident fixtures passed');

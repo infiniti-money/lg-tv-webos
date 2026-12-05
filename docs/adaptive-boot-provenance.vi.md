@@ -1,0 +1,10 @@
+# v1.8.8 — Adaptive Boot Provenance
+## Bằng chứng phần cứng
+05/12/2026 23:18:42 UTC+7, Node 0.12.2, BusyBox 1.22.1 (2025-03-27), uptime 33.13s, boot 27fa0fd4-87e1-4c1b-91ca-cccfb66ae1a6, CAPTURE_EXIT=0. /bin/sh, /bin/bash, /bin/run-parts đều trỏ /bin/busybox.nosuid. Chuỗi từ init PID1 -> ls-hubd 1153 -> Homebrew service 3029 -> sh 3429 -> startup 3430 -> run-parts 3497 -> hook 3498 -> node 3500. Mọi FD200 ENOENT, lock dev15 ino22772, marker dev15 ino22775, FAILSAFE dev45875 ino1561. SSH thành công, cả bốn Configd false. Fixture JSON giữ đầy đủ dữ liệu capture; CAPTURE_EXIT=0, phiên bản BusyBox và symlink ghi tại đây.
+v1.8.7 blocked ancestry do ownsLock(3430) false. Không biết FD200 bị đóng khi nào hoặc lock có còn được giữ bởi tiến trình khác. Không đánh đồng tệp lock với flock.
+## Hai proof
+FD200 Ownership: chuỗi hook -> run-parts -> startup trực tiếp, xác minh inode FD200. Homebrew Service: chỉ khi FD200 thực sự ENOENT, executable BusyBox đúng, cmdline từng cấp đúng topology TV, wrapper, service Node, ls-hubd từ init; PID/PPID/start và Boot ID, marker/lock/failsafe là tệp thường thuộc uid root, snapshot dev/ino/mtime. Không chấp nhận EACCES, sai executable, giả định lock đang giữ hoặc topology khác. Proof chỉ là bảo đảm luồng vận hành, không chống root độc hại. Worker xác minh lại khi bắt đầu, phát hiện thay marker/lock, thay PID, FAILSAFE xuất hiện lại, chỉ đợi read-only 90s và 2 mẫu sau startup thoát. Guardian vẫn strict. Không sửa Homebrew gốc, không xóa FAILSAFE, không sửa firmware. Giữ journal/recover-disarm/watchdog.
+## Kiểm thử
+Fixture đúng log TV, regression FD200 chuẩn và process Linux thật, actual Node 0.12.2. Chưa nghiệm thu v1.8.8 trên TV thật; không khẳng định BusyBox 1.22.1 binary đã chạy trong CI. Không tự kích hoạt Permanent Home.
+
+- Regression bổ sung: lock xuất hiện lại dù cùng inode, readiness 2/2 chỉ sau khi startup kết thúc. CI chạy thêm tiến trình BusyBox run-parts thực trên Linux bằng Node 0.12.2; BusyBox từ Ubuntu không phải binary LG 1.22.1. Fixture TV mới là bằng chứng tương thích topology LG.

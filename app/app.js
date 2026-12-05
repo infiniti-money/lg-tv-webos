@@ -1067,7 +1067,15 @@
     var p = (e && e.detail) || {};
     if (!p.reload && !p.infinitiRenderToken && window.PalmSystem) { try { p = JSON.parse(PalmSystem.launchParams || '{}'); } catch (x) { p = {}; } }
     if (p.reload) { location.reload(); return; }
-    idleReset();resume();
+    idleReset();
+    // Resident HOME challenge: retain current DOM, focus and layout if already visible.
+    // Other relaunches still run the normal refresh/resume path.
+    if(p.infinitiResident===true && p.infinitiRenderToken && !launcherCovered()){
+      startForeground();
+      acknowledgeRender(p);
+      return;
+    }
+    resume();
     if(p.infinitiIdlePreview===true&&window.INFINITI_IDLE_PREVIEW)window.INFINITI_IDLE_PREVIEW();
     acknowledgeRender(p.infinitiRenderToken?p:readLaunchParams());
   });

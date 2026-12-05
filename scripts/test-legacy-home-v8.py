@@ -206,6 +206,29 @@ class LegacyTests(unittest.TestCase):
             self.assertEqual(q.reap(2.5), ('home', 0))
         self.assertEqual(calls, ['redirect-repeat-watch'])
 
+    def test_configd_resident_repeat_and_shown_fallback(self):
+        from unittest.mock import patch
+        calls = []
+        q = legacy.HomeQueue('watch', lambda action: calls.append(action) or 7,
+                             lambda pid: 0, lambda pid: None)
+        with patch.object(legacy, 'log'), patch.object(legacy.os.path, 'isfile', return_value=True):
+            q.press(1)
+            q.start('home', 1.3)
+            q.reap(1.8)
+            q.press(2)
+            q.press(2.2)
+            q.start('home', 2.6)
+            q.reap(3)
+            q.press(4)
+            legacy.ribbon_events(q, [('shown', True)], 4.1, True)
+            q.start('home', 4.2)
+            q.reap(5)
+            q.press(6)
+            legacy.ribbon_events(q, [('shown', True), ('hidden', False)], 6.1, True)
+            q.start('home', 6.2)
+        self.assertEqual(calls, ['redirect-resident-watch', 'redirect-resident-watch',
+                                 'redirect-repeat-watch', 'redirect-resident-watch'])
+
     def test_no_optional_modules(self):
         source = pathlib.Path("tv/legacy-home-v8.py").read_text()
         for name in ('json', 'fcntl', 'subprocess', 'glob'):

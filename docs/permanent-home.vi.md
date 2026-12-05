@@ -15,3 +15,6 @@ Trước permanent-arm: v1.8.5 configd-trial, backup, xác nhận SSH và remote
 - Supervisor pulse ghi vào /tmp, log guardian tối đa 4 MiB mỗi phiên thường trực; chạm giới hạn thì disarm an toàn để tránh làm đầy lưu trữ. Chưa có xoay log liên tục. Boot readiness chờ tối đa 90s, observer activation tối đa 125s. Không bảo đảm phục hồi nếu cả hai tiến trình chết, Luna lỗi kéo dài hoặc Homebrew không chạy.
 
 - Mutex phục hồi /tmp ngăn hai tiến trình cùng rollback journal cũ. Stale mutex cùng boot cần kiểm tra thủ công; không xóa lock mù. Sau một lần boot có journal chưa hoàn tất (kể cả reboot bình thường nếu chưa permanent-off), supervisor chỉ phục hồi và disarm; không tự tái bật. Đây là giới hạn an toàn của ứng viên, không phải chứng nhận luôn tự bật qua mọi lần reboot.
+
+## Nghiệm thu 1.8.5 và sửa lỗi boot
+Xem [Adaptive Permanent Home](adaptive-permanent.vi.md). 14/14 trial PASS, permanent boot FAIL, supervisor disarm PASS.

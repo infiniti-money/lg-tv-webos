@@ -31,12 +31,34 @@ function stop(reason){
   try{child.kill('SIGTERM');}catch(e){log(e.message);}
   killTimer=setTimeout(function(){if(child){log('guardian unresponsive; kill owned child only');try{child.kill('SIGKILL');}catch(e){log(e.message);}}},15000);
 }
+function probeReadiness(cb){
+  var p=c.preflight(true);
+  if(stopping)p.hard.push('SUPERVISOR_STOPPING');
+  if(!c.identity(process.pid))p.hard.push('SUPERVISOR_IDENTITY_MISSING');
+  if(p.hard.length||p.wait.length)return cb(p);
+  c.read(function(e,v){
+    var r=c.preflight(true);if(stopping)r.hard.push('SUPERVISOR_STOPPING');
+    if(e)r.wait.push('CONFIGD_READ_NOT_READY');else if(v!==false)r.hard.push('BASELINE_NOT_FALSE');
+    if(r.hard.length||r.wait.length)return cb(r);
+    var luna=require('./legacy-luna.js').luna;
+    luna('luna://com.webos.service.tvpower/power/getPowerState',{},function(e2,power){
+      if(e2||power.state!=='Active'){r.wait.push('POWER_NOT_ACTIVE');return cb(r);}
+      luna('luna://com.webos.applicationManager/getForegroundAppInfo',{},function(e3,fg){
+        var latest=c.preflight(true);if(stopping)latest.hard.push('SUPERVISOR_STOPPING');
+        if(e3||!fg||typeof fg.appId!=='string'||!fg.appId.trim()||fg.appId.toUpperCase()==='UNKNOWN')latest.wait.push('FOREGROUND_NOT_READY');
+        cb(latest);
+      },null,2000);
+    },null,2000);
+  });
+}
 function activate(){
   if(stopping||!exists(P))return finish(0);
-  var started=process.uptime(),fd;
+  var started=process.uptime(),fd,start=c.identity(process.pid),boot=c.bootId();
+  if(!start||!c.validBoot(boot)){log('Supervisor identity unavailable; disarm');return recoverThenExit();}
+  log('launch guardian; pid='+process.pid+' start='+start+' boot='+boot);
   try{
     fd=fs.openSync(D+'/configd-home-trial-'+process.pid+'.log','w',384);
-    child=cp.spawn('/usr/bin/node',[helper,'guardian',String(process.pid),c.identity(process.pid),'permanent'],{stdio:['ignore',fd,fd]});
+    child=cp.spawn('/usr/bin/node',[helper,'guardian',String(process.pid),start,'permanent',boot],{stdio:['ignore',fd,fd]});
   }catch(e){log(e.message);return recoverThenExit();}finally{if(typeof fd==='number')fs.closeSync(fd);}
   var pid=child.pid,pulsePath='/tmp/infiniti-configd-pulse-'+pid;
   function exited(){try{fs.unlinkSync(pulsePath);}catch(e){}child=null;recoverThenExit();}
@@ -60,9 +82,10 @@ function main(){
   if(plan==='blocked'){try{disarm();}catch(e){log(e.message);}return finish(1);}
   if(plan==='recover-disarm')return recoverThenExit();
   if(plan==='idle')return finish(0);
-  readReady(function(e,v){
-    if(e||v!==false||stopping||!exists(P)){log('baseline unavailable/true or canceled; no activation');try{disarm();}catch(x){log(x.message);}return finish(1);}
+  log('adaptive readiness started (90s limit)');
+  policy.readiness(probeReadiness,process.uptime,setTimeout,function(e){
+    if(e||stopping||!exists(P)){log('no activation: '+(e?e.message:'canceled'));try{disarm();}catch(x){log(x.message);}return finish(1);}
     activate();
-  });
+  },log,90);
 }
 if(require.main===module)main();

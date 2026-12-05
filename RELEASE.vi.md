@@ -1,3 +1,7 @@
+# v1.8.6 — Adaptive Permanent Home (ứng viên)
+
+[Xem ghi chú](RELEASE_NOTES_v1.8.6.md). Chưa nghiệm thu boot trên TV.
+
 # v1.8.5 — Permanent Home Professional (ứng viên)
 
 [Xem ghi chú](RELEASE_NOTES_v1.8.5.md) và [bằng chứng](docs/permanent-home.vi.md). Chưa nghiệm thu chế độ permanent trên TV.

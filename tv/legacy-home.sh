@@ -54,7 +54,7 @@ HOOK
     if [ -d "$D/configd-home-transaction" ]; then /usr/bin/node "$D/configd-home.js" recover || exit 1; fi
     echo 'Permanent Configd disarmed; verify status before reboot.'
     ;;
-  configd-status|configd-trial|configd-recover)
+  configd-status|configd-trial|configd-recover|configd-diagnose)
     exec /usr/bin/node "$D/configd-home.js" "${1#configd-}"
     ;;
   status)
@@ -205,5 +205,5 @@ HOOK
     if [ -f "$PI" ] && grep -qx '# Infiniti Configd supervisor hook' "$PI" && [ ! -d "$D/configd-home-transaction" ]; then rm -f "$PI"; fi
     echo "V8 disarmed; observer exits after current bounded operation. Native Home untouched."
     ;;
-  *) echo "Usage: $0 permanent-arm|permanent-off|configd-status|configd-trial|configd-recover|status|lsm-probe|fast-on|fast-off|ribbon-probe|ribbon-on|ribbon-off|watch|arm|confirm|wake-on|wake-off|wallpaper-on|wallpaper-off|disable"; exit 2 ;;
+  *) echo "Usage: $0 permanent-arm|permanent-off|configd-status|configd-trial|configd-recover|configd-diagnose|status|lsm-probe|fast-on|fast-off|ribbon-probe|ribbon-on|ribbon-off|watch|arm|confirm|wake-on|wake-off|wallpaper-on|wallpaper-off|disable"; exit 2 ;;
 esac

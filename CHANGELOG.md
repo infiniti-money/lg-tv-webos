@@ -1,3 +1,7 @@
+# v1.8.6 — Adaptive Permanent Home (ứng viên)
+
+- [Chi tiết và bằng chứng](RELEASE_NOTES_v1.8.6.md).
+
 # CHANGELOG — Designed by Tân Dev
 
 Lịch sử phát hành và nghiệm thu của Infiniti TV Home. Nguồn: [GitHub Releases](https://github.com/infiniti-money/lg-tv-webos/releases). Ngày theo UTC; nhãn phát hành chính thức không đồng nghĩa đã nghiệm thu phần cứng. Giữ nguyên tag và release lịch sử.

@@ -13,7 +13,10 @@ function read(cb){luna(U+'getConfigs',{configNames:[K]},function(e,r){
   cb(null,v);
 },null,3000);}
 function write(v,cb){var c={};c[K]=v;luna(U+'setConfigs',{configs:c,volatile:true},function(e){if(e)return cb(e);read(function(e2,actual){cb(e2||(actual!==v?new Error('Configd readback mismatch'):null));});},null,3000);}
-function identity(pid){try{var s=fs.readFileSync('/proc/'+pid+'/stat','utf8');var a=s.slice(s.lastIndexOf(')')+2).split(' ');return a[0]==='Z'?'':a[19];}catch(e){return '';}}
+function procInfo(pid){try{var s=fs.readFileSync('/proc/'+pid+'/stat','utf8'),end=s.lastIndexOf(')');if(end<0)return null;var a=s.slice(end+2).trim().split(/\s+/);if(a[0]==='Z'||a[0]==='X'||!/^\d+$/.test(a[19]||''))return null;return {start:a[19],parent:Number(a[1])};}catch(e){return null;}}
+function identity(pid){var info=procInfo(pid);return info?info.start:'';}
+function parentProof(pid,start,boot,self){var info=procInfo(pid),mine=procInfo(self||process.pid),current=bootId();return !!(info&&mine&&info.start===start&&mine.parent===pid&&validBoot(boot)&&current===boot);}
+function validBoot(s){return typeof s==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(s);}
 function live(pid,start){return !!start&&identity(pid)===start;}
 function bootId(){try{return fs.readFileSync('/proc/sys/kernel/random/boot_id','utf8').trim();}catch(e){return '';}}
 function sameBoot(j){var current=bootId();return !current||!j.boot||j.boot===current;}
@@ -25,7 +28,38 @@ function journal(){return JSON.parse(fs.readFileSync(J+'/journal.json','utf8'));
 function valid(j){return !!(j&&j.original===false&&typeof j.pid==='number'&&j.pid>1&&j.pid%1===0&&typeof j.start==='string'&&/^[0-9]+$/.test(j.start)&&(!j.boot||/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(j.boot)));}
 function restore(cb,n){n=n||0;write(false,function(e){if(e&&n<2)return setTimeout(function(){restore(cb,n+1);},1000);cb(e);});}
 function report(e){console.error(String(e));process.exitCode=1;}
-function blocked(){return exists('/tmp/infiniti-update-lock')||exists(D+'/auto-update-enabled')|| ['session','armed','trial','enabled'].some(function(k){return exists(D+'/legacy-v8-'+k);})||exists('/tmp/infiniti-legacy-v8-lock')||exists(D+'/home-enabled')||exists('/var/lib/webosbrew/init.d/97-homekey')||exists('/var/luna/preferences/webosbrew_failsafe')||exists('/tmp/inputhook')||exists('/var/lib/webosbrew/init.d/inputhook')||!exists(D+'/legacy-v8-ribbon')||!exists(D+'/legacy-v8-fast');}
+function preflight(permanent){
+  var hard=[],wait=[];
+  function present(p,reason,list){if(exists(p))list.push(reason);}
+  present('/var/luna/preferences/webosbrew_failsafe','HOME_BREW_FAILSAFE',hard);
+  present('/tmp/inputhook','INPUT_HOOK_RUNTIME',hard);
+  present('/var/lib/webosbrew/init.d/inputhook','INPUT_HOOK_BOOT',hard);
+  present('/var/lib/webosbrew/init.d/97-homekey','LEGACY_HOME_HOOK',hard);
+  present(D+'/home-enabled','LEGACY_HOME_ENABLED',hard);
+  present(D+'/auto-update-enabled','AUTO_UPDATE_ENABLED',hard);
+  present(J,'CONFIGD_JOURNAL_EXISTS',hard);
+  present('/tmp/infiniti-configd-recovery.lock','RECOVERY_MUTEX',hard);
+  ['session','armed','trial','enabled'].forEach(function(k){present(D+'/legacy-v8-'+k,'LEGACY_'+k.toUpperCase(),hard);});
+  present('/tmp/infiniti-legacy-v8-lock','OBSERVER_LOCK',hard);
+  present('/tmp/infiniti-update-lock','UPDATE_LOCK',wait);
+  if(!exists(D+'/legacy-v8-ribbon'))hard.push('RIBBON_NOT_SELECTED');
+  if(!exists(D+'/legacy-v8-fast'))hard.push('FAST_NOT_SELECTED');
+  if(permanent){
+    if(!exists(P))hard.push('PERMANENT_NOT_ARMED');
+    if(!validBoot(bootId()))wait.push('BOOT_ID_NOT_READY');
+    if(!exists('/media/developer/apps/usr/palm/applications/com.infinitimoney.tvhome')&&!exists('/media/cryptofs/apps/usr/palm/applications/com.infinitimoney.tvhome'))wait.push('APP_PATH_NOT_READY');
+    if(!exists('/var/log/messages'))wait.push('SYSTEM_LOG_NOT_READY');
+  }
+  return {hard:hard,wait:wait};
+}
+function blocked(){var p=preflight(false);return p.hard.length>0||p.wait.length>0;}
+function guardianCheck(parent,start,permanent,boot){
+  var p=preflight(permanent);
+  if(!live(parent,start))p.hard.push('PARENT_IDENTITY_MISMATCH');
+  if(permanent&&!parentProof(parent,start,boot))p.hard.push('SUPERVISOR_PARENT_OR_BOOT_MISMATCH');
+  if(!identity(process.pid))p.hard.push('GUARDIAN_IDENTITY_MISSING');
+  return p.hard.concat(p.wait);
+}
 function recover(){
   if(!exists(J)){console.log('No owned Configd transaction; read status separately');return;}
   var j;try{j=journal();if(!valid(j))throw Error('invalid journal');}catch(e){return report('Inspect journal; no blind write: '+e);}
@@ -58,7 +92,7 @@ function recover(){
   });
 }
 function heartbeatFresh(){try{var age=Date.now()-fs.statSync(J+'/heartbeat').mtime.getTime();return age>=0&&age<4000;}catch(e){return false;}}
-function guardian(parent,start,permanent){
+function guardian(parent,start,permanent,boot){
   LOG=D+'/configd-home-trial-'+parent+'.log';
   var watcher=null,stopping=false,busy=false,timer=null,deadline=process.uptime()+180,offset=0,tail='',ready=false,opened=false,owned=false,active=false,started=process.uptime();
   function log(s){console.log('Configd: '+s);}
@@ -91,7 +125,7 @@ function guardian(parent,start,permanent){
     if(permanent&&!exists(P))return stop('permanent mode disabled');
     if(!live(parent,start))return stop(permanent?'supervisor lost':'SSH parent lost');
     if(exists(J+'/stop'))return stop('manual recovery requested');
-    if(exists('/var/luna/preferences/webosbrew_failsafe')||exists('/tmp/inputhook')||exists('/var/lib/webosbrew/init.d/inputhook'))return stop('Home hook conflict');
+    if(exists('/var/luna/preferences/webosbrew_failsafe')||exists('/tmp/inputhook')||exists('/var/lib/webosbrew/init.d/inputhook')||exists('/var/lib/webosbrew/init.d/97-homekey')||exists(D+'/home-enabled')||exists(D+'/auto-update-enabled')||exists('/tmp/infiniti-update-lock'))return stop('Home hook/update conflict');
     // The observer log is local, freshly truncated, and bounded per read.
     if(!active)try{var fd=fs.openSync(LOG,'r'),buf=new Buffer(8192),n;try{n=fs.readSync(fd,buf,0,buf.length,offset);}finally{fs.closeSync(fd);}offset+=n;var lines=(tail+buf.slice(0,n).toString()).split('\n');tail=lines.pop().slice(-4096);lines.forEach(function(line){if(/READY: press Home 773/.test(line))ready=true;if(/input: \/dev\/input\/event[0-9]+/.test(line))opened=true;});}catch(e){return stop('log unavailable: '+e);}
     if(!active){
@@ -107,10 +141,13 @@ function guardian(parent,start,permanent){
     busy=true;read(function(e,v){busy=false;if(stopping)return finish();if(e||v!==true)stop('Configd readback lost');});
   }
   process.on('SIGTERM',function(){stop('SIGTERM');});process.on('SIGINT',function(){stop('SIGINT');});process.on('SIGHUP',function(){stop('SIGHUP');});
-  if(blocked()||!live(parent,start)||(permanent&&(!exists(P)||!bootId())))return report('Stop existing Home modes; select ribbon-on and fast-on first');
+  var reasons=guardianCheck(parent,start,permanent,boot);
+  if(reasons.length)return report('Guardian preflight blocked: '+reasons.join(','));
+  if(permanent)log('Guardian supervisor identity and boot verified; parent='+parent);
   read(function(e,v){
     if(stopping)return;
-    if(blocked()||!live(parent,start)||(permanent&&!exists(P)))return report('Home mode changed during preflight');
+    var reasons=guardianCheck(parent,start,permanent,boot);
+    if(reasons.length)return report('Guardian preflight changed: '+reasons.join(','));
     if(e||v!==false)return report(e||'Baseline must be false; restore manual trial first');
     try{fs.mkdirSync(J,448);save(J+'/journal.json',JSON.stringify({original:false,pid:process.pid,start:identity(process.pid),boot:bootId(),permanent:!!permanent}));syncDir(J);syncDir(D);owned=true;}catch(x){return report('Cannot create durable journal: '+x);}
     try{var env={};Object.keys(process.env).forEach(function(k){env[k]=process.env[k];});env.INFINITI_CONFIGD_GUARDIAN='1';if(permanent)env.INFINITI_CONFIGD_PERMANENT='1';
@@ -139,8 +176,10 @@ function main(){
   if(a==='status')return read(function(e,v){if(e)return report(e);console.log(JSON.stringify({disableHome:v,journal:exists(J),active:exists(ACTIVE),permanent:exists(P)}));});
   if(a==='recover'){try{remove(P);syncDir(D);}catch(e){return report(e);}return recover();}
   if(a==='trial')return trial();
-  if(a==='guardian'&&/^[0-9]+$/.test(process.argv[3]||''))return guardian(Number(process.argv[3]),process.argv[4],process.argv[5]==='permanent');
+  if(a==='diagnose')return read(function(e,v){console.log(JSON.stringify({preflight:preflight(true),disableHome:e?null:v,readError:e?String(e):null,boot:bootId(),identity:identity(process.pid)}));if(e)process.exitCode=1;});
+  if(a==='identity-probe'&&/^\d+$/.test(process.argv[3]||'')){var ok=parentProof(Number(process.argv[3]),process.argv[4],process.argv[5]);console.log('Supervisor child identity: '+ok);if(!ok)process.exitCode=1;return;}
+  if(a==='guardian'&&/^[0-9]+$/.test(process.argv[3]||''))return guardian(Number(process.argv[3]),process.argv[4],process.argv[5]==='permanent',process.argv[6]);
   report('Usage: configd-home.js status|trial|recover');
 }
 if(require.main===module)main();
-module.exports={valid:valid,read:read,bootId:bootId,identity:identity,live:live,sameBoot:sameBoot,recover:recover};
+module.exports={valid:valid,read:read,bootId:bootId,identity:identity,live:live,sameBoot:sameBoot,recover:recover,preflight:preflight,parentProof:parentProof,validBoot:validBoot,guardianCheck:guardianCheck};

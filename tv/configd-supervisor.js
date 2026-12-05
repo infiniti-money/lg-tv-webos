@@ -31,8 +31,67 @@ function stop(reason){
   try{child.kill('SIGTERM');}catch(e){log(e.message);}
   killTimer=setTimeout(function(){if(child){log('guardian unresponsive; kill owned child only');try{child.kill('SIGKILL');}catch(e){log(e.message);}}},15000);
 }
+// Capture only from Homebrew normal run-parts, before hook returns.
+var MARK='/tmp/webosbrew_startup',HBLOCK=MARK+'.lock',FAIL='/var/luna/preferences/webosbrew_failsafe';
+var INIT='/var/lib/webosbrew/init.d',HOOK=INIT+'/infiniti-configd-supervisor';
+var startupPaths=['/var/lib/webosbrew/startup.sh','/media/developer/apps/usr/palm/services/org.webosbrew.hbchannel.service/startup.sh','/media/cryptofs/apps/usr/palm/services/org.webosbrew.hbchannel.service/startup.sh'];
+var proof=null;
+function proc(pid){
+  try{var raw=fs.readFileSync('/proc/'+pid+'/stat','utf8'),a=raw.slice(raw.lastIndexOf(')')+2).trim().split(/\s+/);
+    if(a[0]==='Z'||a[0]==='X'||!/^\d+$/.test(a[19]||''))return null;
+    return {pid:pid,parent:Number(a[1]),start:a[19],args:fs.readFileSync('/proc/'+pid+'/cmdline','utf8').split('\0').filter(Boolean)};
+  }catch(e){return null;}
+}
+function hasFd(pid){try{fs.lstatSync('/proc/'+pid+'/fd/200');return true;}catch(e){return e.code!=='ENOENT';}}
+function ownsLock(pid){try{var a=fs.statSync(HBLOCK),b=fs.statSync('/proc/'+pid+'/fd/200');return a.dev===b.dev&&a.ino===b.ino;}catch(e){return false;}}
+function startupArg(p){return p.args.some(function(a){return startupPaths.indexOf(a)>=0;});}
+function runPartsArg(p){return p.args.some(function(a){return /(^|\/)run-parts$/.test(a);})&&p.args.indexOf(INIT)>=0;}
+function capture(self){
+  var boot=c.bootId(),me=proc(self),chain=[],p=me,i;
+  if(!c.validBoot(boot)||!me||!exists(MARK)||!exists(FAIL)||!exists(HBLOCK)||hasFd(self))return null;
+  for(i=0;i<8&&p&&p.parent>1;i++){p=proc(p.parent);if(p)chain.push(p);}
+  var hook=-1,run=-1;
+  for(i=0;i<chain.length;i++){
+    p=chain[i];
+    if(hook<0&&p.args.indexOf(HOOK)>=0&&!hasFd(p.pid)){hook=i;continue;}
+    if(hook>=0&&run<0&&runPartsArg(p)&&!hasFd(p.pid)){run=i;continue;}
+    if(run>=0&&startupArg(p)&&ownsLock(p.pid))return {boot:boot,pid:p.pid,start:p.start};
+  }
+  return null;
+}
+function validProof(p){return !!(p&&c.validBoot(p.boot)&&p.boot===c.bootId()&&typeof p.pid==='number'&&p.pid>1&&p.pid%1===0&&typeof p.start==='string'&&/^\d+$/.test(p.start));}
+function initialProof(p){var owner=p&&proc(p.pid);return validProof(p)&&owner&&owner.start===p.start&&startupArg(owner)&&ownsLock(p.pid)&&exists(MARK)&&exists(FAIL)&&!hasFd(process.pid);}
+function lifecycle(p){
+  var r={hard:[],wait:[]};
+  if(!validProof(p)||!exists(MARK)){r.hard.push('HOME_BREW_BOOT_PROOF_INVALID');return r;}
+  var owner=proc(p.pid);
+  if(owner){
+    if(owner.start!==p.start||!startupArg(owner)){r.hard.push('HOME_BREW_STARTUP_PID_CHANGED');return r;}
+    if(exists(HBLOCK)&&!ownsLock(p.pid)){r.hard.push('HOME_BREW_STARTUP_LOCK_CHANGED');return r;}
+    r.wait.push('HOME_BREW_STARTUP_IN_PROGRESS');return r;
+  }
+  if(exists(FAIL)){r.hard.push('HOME_BREW_FAILSAFE_PERSISTENT');return r;}
+  if(exists(HBLOCK)){r.hard.push('HOME_BREW_STARTUP_LOCK_REMAINS');return r;}
+  return r;
+}
+function captureAndLaunch(){
+  if(process.getuid()!==0)return finish(1);
+  if(!exists(P)&&!exists(J))return finish(0);
+  var p=capture(process.pid),fd,worker;
+  if(!p){log('normal Homebrew hook ancestry unverified; no activation');try{disarm();}catch(e){log(e.message);}return finish(1);}
+  try{
+    fd=fs.openSync('/tmp/infiniti-configd-supervisor.log','a',384);
+    worker=cp.spawn('/usr/bin/node',[__filename,'boot',JSON.stringify(p)],{detached:true,stdio:['ignore',fd,fd]});
+    worker.on('error',function(e){log('supervisor spawn failed: '+e);try{disarm();}catch(x){log(x.message);}process.exitCode=1;});
+    worker.unref();
+  }catch(e){log('capture launch failed: '+e);try{disarm();}catch(x){log(x.message);}return finish(1);}
+  finally{if(typeof fd==='number')fs.closeSync(fd);}
+}
 function probeReadiness(cb){
-  var p=c.preflight(true);
+  var life=lifecycle(proof),p=c.preflight(true);
+  // Only proven normal startup permits read-only waiting; Guardian stays strict.
+  if(life.wait.length&&!life.hard.length)p.hard=p.hard.filter(function(k){return k!=='HOME_BREW_FAILSAFE';});
+  p.hard=p.hard.concat(life.hard);p.wait=p.wait.concat(life.wait);
   if(stopping)p.hard.push('SUPERVISOR_STOPPING');
   if(!c.identity(process.pid))p.hard.push('SUPERVISOR_IDENTITY_MISSING');
   if(p.hard.length||p.wait.length)return cb(p);
@@ -42,9 +101,9 @@ function probeReadiness(cb){
     if(r.hard.length||r.wait.length)return cb(r);
     var luna=require('./legacy-luna.js').luna;
     luna('luna://com.webos.service.tvpower/power/getPowerState',{},function(e2,power){
-      if(e2||power.state!=='Active'){r.wait.push('POWER_NOT_ACTIVE');return cb(r);}
+      if(e2||!power||power.state!=='Active'){r.wait.push('POWER_NOT_ACTIVE');return cb(r);}
       luna('luna://com.webos.applicationManager/getForegroundAppInfo',{},function(e3,fg){
-        var latest=c.preflight(true);if(stopping)latest.hard.push('SUPERVISOR_STOPPING');
+        var latest=c.preflight(true),life=lifecycle(proof);latest.hard=latest.hard.concat(life.hard);latest.wait=latest.wait.concat(life.wait);if(stopping)latest.hard.push('SUPERVISOR_STOPPING');
         if(e3||!fg||typeof fg.appId!=='string'||!fg.appId.trim()||fg.appId.toUpperCase()==='UNKNOWN')latest.wait.push('FOREGROUND_NOT_READY');
         cb(latest);
       },null,2000);
@@ -53,6 +112,8 @@ function probeReadiness(cb){
 }
 function activate(){
   if(stopping||!exists(P))return finish(0);
+  var life=lifecycle(proof),pre=c.preflight(true);
+  if(life.hard.length||life.wait.length||pre.hard.length||pre.wait.length){log('activation recheck blocked: '+life.hard.concat(life.wait,pre.hard,pre.wait).join(','));try{disarm();}catch(e){log(e.message);}return finish(1);}
   var started=process.uptime(),fd,start=c.identity(process.pid),boot=c.bootId();
   if(!start||!c.validBoot(boot)){log('Supervisor identity unavailable; disarm');return recoverThenExit();}
   log('launch guardian; pid='+process.pid+' start='+start+' boot='+boot);
@@ -80,15 +141,20 @@ function main(){
   log('boot plan: '+plan);
   if(plan==='busy')return finish(1);
   if(plan==='blocked'){try{disarm();}catch(e){log(e.message);}return finish(1);}
-  if(plan==='recover-disarm')return recoverThenExit();
   if(plan==='idle')return finish(0);
+  try{proof=process.argv[2]==='boot'?JSON.parse(process.argv[3]):null;}catch(e){proof=null;}
+  if(!initialProof(proof)){log('normal Homebrew boot proof rejected; no activation/recovery write');try{disarm();}catch(e){log(e.message);}return finish(1);}
+  log('normal Homebrew startup verified; pid='+proof.pid+' start='+proof.start+' boot='+proof.boot);
   log('adaptive readiness started (90s limit)');
+  var recoveringBoot=plan==='recover-disarm';
   var settled=false,timeout=setTimeout(function(){settle(new Error('adaptive readiness hard deadline (90s)'));},90000);
   function settle(e){
     if(settled)return;settled=true;clearTimeout(timeout);
-    if(e||stopping||!exists(P)){stopping=true;log('no activation: '+(e?e.message:'canceled'));try{disarm();}catch(x){log(x.message);}return finish(1);}
+    if(e||stopping||(!recoveringBoot&&!exists(P))){stopping=true;log('no activation: '+(e?e.message:'canceled'));try{disarm();}catch(x){log(x.message);}return finish(1);}
+    if(recoveringBoot)return recoverThenExit();
     activate();
   }
-  policy.readiness(function(cb){if(settled)return;probeReadiness(function(p){if(!settled)cb(p);});},process.uptime,setTimeout,settle,log,90);
+  policy.readiness(function(cb){if(settled)return;if(recoveringBoot){var r=lifecycle(proof);if(stopping)r.hard.push('SUPERVISOR_STOPPING');return cb(r);}probeReadiness(function(p){if(!settled)cb(p);});},process.uptime,setTimeout,settle,log,90);
 }
-if(require.main===module)main();
+if(require.main===module){if(process.argv[2]==='capture-hook')captureAndLaunch();else main();}
+module.exports={capture:capture,initialProof:initialProof,lifecycle:lifecycle};

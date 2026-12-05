@@ -1,3 +1,7 @@
+# v1.8.7 — Homebrew Boot Synchronization (ứng viên)
+
+- [Chi tiết và bằng chứng](RELEASE_NOTES_v1.8.7.md).
+
 # v1.8.6 — Adaptive Permanent Home (ứng viên)
 
 - [Chi tiết và bằng chứng](RELEASE_NOTES_v1.8.6.md).

@@ -30,7 +30,7 @@ case "${1:-status}" in
     no_input_hook || { echo 'Input Hook conflict'; exit 1; }
     [ ! -e "$D/configd-home-transaction" ] && [ ! -e /tmp/infiniti-configd-supervisor.lock ] && [ ! -e /tmp/infiniti-legacy-v8-lock ] && [ ! -e /tmp/infiniti-update-lock ] && [ ! -e "$D/auto-update-enabled" ] || { echo 'Stop active modes/update; recover first'; exit 1; }
     for f in session armed trial enabled; do [ ! -e "$D/legacy-v8-$f" ] || { echo 'Disable legacy boot/watch first'; exit 1; }; done
-    [ -f "$D/legacy-v8-ribbon" ] && [ -f "$D/legacy-v8-fast" ] && [ -f "$D/configd-supervisor.js" ] || { echo 'Select ribbon-on and fast-on; install v1.8.5 tools'; exit 1; }
+    [ -f "$D/legacy-v8-ribbon" ] && [ -f "$D/legacy-v8-fast" ] && [ -f "$D/configd-supervisor.js" ] || { echo 'Select ribbon-on and fast-on; install v1.8.7 tools'; exit 1; }
     /usr/bin/node -e "require('$D/configd-home.js').read(function(e,v){if(e||v!==false)process.exit(1);})"
     [ ! -e "$PI" ] || grep -qx '# Infiniti Configd supervisor hook' "$PI" || { echo 'Unknown hook; refusing overwrite'; exit 1; }
     umask 077
@@ -39,7 +39,9 @@ case "${1:-status}" in
 # Infiniti Configd supervisor hook
 D=/home/root/lg-tv-vibehack
 [ -f "$D/configd-permanent-enabled" ] || [ -d "$D/configd-home-transaction" ] || exit 0
-nohup /usr/bin/node "$D/configd-supervisor.js" >> /tmp/infiniti-configd-supervisor.log 2>&1 </dev/null &
+# Capture ancestry before returning; detached worker inherits only stdio.
+/usr/bin/node "$D/configd-supervisor.js" capture-hook >> /tmp/infiniti-configd-supervisor.log 2>&1 </dev/null
+exit $?
 HOOK
     chmod 700 "$PI.new"
     mv "$PI.new" "$PI"

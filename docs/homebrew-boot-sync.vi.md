@@ -1,0 +1,10 @@
+# v1.8.7 Homebrew Boot Synchronization
+## Bằng chứng TV 05/12/2026 (UTC+7)
+- v1.8.6 trial 22:37–22:39: 9/9 RENDER OK, 9 no-close, 0 fallback, 7 tiles, 1.5/0.1/0.6/0.5/0.6/0.5/0.6/0.9/0.5s. SIGTERM rollback OK, không chứng minh tự hết hạn 180s.
+- 22:49:01 Supervisor blocked HOME_BREW_FAILSAFE, không tạo guardian; 4 giá trị configd false. Sau boot FAILSAFE CLEAR, /tmp/webosbrew_startup có mặt, diagnose chỉ PERMANENT_NOT_ARMED, readError null, boot 348b18c0-9faf-42f7-b1c1-5cd957a85c02. SSH đã truy cập lại nhưng nguyên nhân mất SSH trước đó chưa xác định.
+- Hai bản startup.sh trên TV: dòng 26 nhánh crash recovery mở telnet, sleep 15 và tự xóa failsafe dòng 36, không chạy hook; nhánh bình thường dòng 42 touch, 43 sync, 44 sleep 2; 142 run-parts /var/lib/webosbrew/init.d 200>&-, 145 sleep 10, 146 tự xóa cờ. Startup lock /tmp/webosbrew_startup.lock FD200, trap EXIT dọn lock. Hook v1.8.6 đã nohup background; lỗi kiểm tra quá sớm.
+## Thiết kế
+Hook chỉ chạy capture ngắn trước khi trả về; xác minh /proc ancestry hook -> run-parts đúng thư mục -> startup.sh đúng đường dẫn, PID/start/Boot ID, marker, cờ failsafe, FD200 đã đóng ở hook/run-parts/capture và startup giữ đúng inode lock. Worker detached chỉ nhận stdio, không giữ FD200. Worker xác minh lại proof khi bắt đầu, chỉ chờ read-only tối đa 90s, không ghi Configd khi startup còn chạy. Khi startup đã thoát, lock và FAILSAFE đều biến mất, kiểm tra readiness 2/2 rồi Guardian strict preflight. Không chỉ dựa vào cờ tự xóa. Không sửa Homebrew/firmware, không tự xóa cờ. Khác topology hoặc PID/boot thay đổi thì fail closed. Proof là kiểm tra luồng vận hành, không phải bảo mật chống root độc hại.
+Journal cũ chỉ recover/disarm sau normal startup đã xác minh; nếu không xác minh được giữ journal cho manual recovery. Guardian/Trial vẫn chặn FAILSAFE nghiêm ngặt, watchdog giữ nguyên. Nếu timeout hoặc lỗi disarm. Không tự rearm qua reboot.
+## Giới hạn
+CI kiểm thử mô phỏng /proc, marker, lock và readiness; cần nghiệm thu trên TV thật: ancestry BusyBox, startup lock, SSH sau boot, cold boot, standby. Không khẳng định đã sửa mất SSH. Không ép xóa FAILSAFE, không cắt nguồn khi active.

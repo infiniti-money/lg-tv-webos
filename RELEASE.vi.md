@@ -1,3 +1,7 @@
+# v1.8.7 — Homebrew Boot Synchronization (ứng viên)
+
+[Xem ghi chú](RELEASE_NOTES_v1.8.7.md). Chưa nghiệm thu TV.
+
 # v1.8.6 — Adaptive Permanent Home (ứng viên)
 
 [Xem ghi chú](RELEASE_NOTES_v1.8.6.md). Chưa nghiệm thu boot trên TV.

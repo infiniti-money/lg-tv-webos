@@ -286,6 +286,8 @@ def watch(mode):
     failures = 0
     refresh = 0
     previous_tick = time.time()
+    next_heartbeat = 0
+    heartbeat = os.path.join(DATA, 'configd-home-transaction', 'heartbeat')
     log('READY: press Home 773; mode=' + mode)
     if mode == 'enabled' and exists('wallpaper'):
         os.system('/usr/bin/node ' + DATA + '/wallpaper-server.js --legacy-managed >> /tmp/infiniti-wallpaper.log 2>&1 </dev/null &')
@@ -295,6 +297,15 @@ def watch(mode):
             if now - previous_tick > 15:
                 log('observer gap: %.1fs; power state must confirm wake' % (now-previous_tick))
             previous_tick = now
+            if mode == 'watch' and fds and now >= next_heartbeat:
+                next_heartbeat = now + 1
+                if os.path.isdir(os.path.dirname(heartbeat)):
+                    try:
+                        with open(heartbeat, 'a'):
+                            pass
+                        os.utime(heartbeat, None)
+                    except OSError:
+                        pass
             if now >= refresh:
                 refresh = now + 10
                 try:

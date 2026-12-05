@@ -1,0 +1,3 @@
+# v1.8.3 — Configd Zero Flash Professional (Pre-release thử nghiệm)
+
+Giữ nguyên giao diện và chức năng v1.8.2. Bổ sung Configd trial có journal, readback, giới hạn 180 giây, guardian và phục hồi; tuyến Resident chỉ khi có HIDDEN mới và readback true. Không tự bật, không ghi firmware; giữ V9.1 fallback, boot và wake hiện tại. Chưa nghiệm thu phần cứng phiên bản này; chưa xác nhận Zero Flash, chưa tự phục hồi sau mất điện, chưa bật Configd boot/standby. Xem [bằng chứng và quy trình](docs/configd-zero-flash.vi.md). CI chạy kiểm thử cũ và fixture mới, chỉ phát hành prerelease sau kiểm thử. IPK và Root Tools cùng tag, SHA256; không ghi đè v1.8.2.

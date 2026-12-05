@@ -26,6 +26,13 @@ for item in /tmp/lg-tv-vibehack.log /tmp/infiniti-homekey.log /tmp/infiniti-home
   fi
 done
 
+if [ -d "$D/configd-home-transaction" ]; then
+  if ! /usr/bin/node "$D/configd-home.js" recover; then
+    echo 'WARNING: Configd rollback not confirmed; retry after guardian stops' >&2
+    WARN=1
+  fi
+fi
+
 # First disarm *all* known activators, even if Input Hook has an unknown
 # binding or the older home-control.sh refuses its keymap rollback.
 for item in "$D/legacy-v8-session" "$D/legacy-v8-armed" "$D/legacy-v8-trial" "$D/legacy-v8-enabled" "$D/legacy-v8-wake" "$D/legacy-v8-wallpaper" "$D/legacy-v8-ribbon" "$D/legacy-v8-fast" "$D/home-enabled" "$D/home-event-device" "$D/boot-services-enabled" \

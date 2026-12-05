@@ -23,7 +23,11 @@ check() {
   command -v /usr/bin/node >/dev/null
 }
 case "${1:-status}" in
+  configd-status|configd-trial|configd-recover)
+    exec /usr/bin/node "$D/configd-home.js" "${1#configd-}"
+    ;;
   status)
+    [ ! -d "$D/configd-home-transaction" ] || echo 'Configd journal exists; use configd-status/recover'
     for f in session armed trial enabled wake wallpaper ribbon fast; do
       if [ -f "$D/legacy-v8-$f" ]; then echo "$f: ON"; else echo "$f: OFF"; fi
     done
@@ -96,6 +100,7 @@ case "${1:-status}" in
     python -u "$D/legacy-home-v8.py" watch
     ;;
   arm)
+    [ ! -d "$D/configd-home-transaction" ] || { echo 'Recover Configd before boot trial'; exit 1; }
     check
     if [ -f "$D/legacy-v8-ribbon" ]; then no_input_hook || { echo "Input Hook conflict; clean reboot required"; exit 1; }; fi
     /usr/bin/node "$D/legacy-luna.js" probe || exit 1
@@ -153,6 +158,9 @@ HOOK
     rm -f "$D/legacy-v8-wake"
     ;;
   disable)
+    if [ -d "$D/configd-home-transaction" ]; then
+      /usr/bin/node "$D/configd-home.js" recover || exit 1
+    fi
     rm -f "$D/legacy-v8-session" "$D/legacy-v8-armed" "$D/legacy-v8-trial" \
       "$D/legacy-v8-enabled" "$D/legacy-v8-wake" "$D/legacy-v8-wallpaper" "$D/legacy-v8-ribbon" "$D/legacy-v8-fast" "$PROOF"
     if [ -f "$I" ] && grep -q '^# Infiniti Legacy V8 hook$' "$I"; then
@@ -160,5 +168,5 @@ HOOK
     fi
     echo "V8 disarmed; observer exits after current bounded operation. Native Home untouched."
     ;;
-  *) echo "Usage: $0 status|lsm-probe|fast-on|fast-off|ribbon-probe|ribbon-on|ribbon-off|watch|arm|confirm|wake-on|wake-off|wallpaper-on|wallpaper-off|disable"; exit 2 ;;
+  *) echo "Usage: $0 configd-status|configd-trial|configd-recover|status|lsm-probe|fast-on|fast-off|ribbon-probe|ribbon-on|ribbon-off|watch|arm|confirm|wake-on|wake-off|wallpaper-on|wallpaper-off|disable"; exit 2 ;;
 esac

@@ -184,6 +184,20 @@ function redirectFromForeground(mode, probe, session, guard, callback, report) {
     redirectHome(mode,session,guard,callback,report);
   });
 }
+// The observer supplies a fresh correlated HIDDEN event; verify Configd again.
+function resident(mode, probe, config, session, guard, callback) {
+  if(!guard(mode))return callback(new Error('launch canceled'));
+  config(function(e,v){
+    if(!guard(mode))return callback(new Error('launch canceled'));
+    if(e||v!==true)return session(mode,true,callback);
+    probe(function(e2,r){
+      if(!guard(mode))return callback(new Error('launch canceled'));
+      if(e2||!r||!r.appId||r.appId==='UNKNOWN')return session(mode,true,callback);
+      // No close, but fresh render acknowledgement still required; bounded fallback.
+      redirectHome(mode,session,guard,callback);
+    });
+  });
+}
 function boot(mode) {
   var start=process.uptime();
   console.log('BOOT: adaptive Luna readiness (90s limit)');
@@ -232,6 +246,15 @@ function run(action) {
     },null,1200);
   } else if(/^sync-(watch|trial|enabled)$/.test(action)){
     syncCatalog(action.slice(5));
+  } else if(action==='redirect-resident-watch'){
+    var lease=DATA+'/configd-home-transaction/active';
+    resident('watch',function(cb){luna(M+'getForegroundAppInfo',{},cb,null,1000);},
+      function(cb){
+        if(!exists(lease))return cb(null,false);
+        luna('luna://com.webos.service.config/getConfigs',{configNames:['com.webos.surfacemanager.disableHome']},function(e,r){
+          cb(e,!e&&exists(lease)&&r.configs&&r.configs['com.webos.surfacemanager.disableHome']===true);
+        },null,1500);
+      },renderSession,allowed,function(e){if(e)fail(e);});
   } else if(/^redirect-repeat-(watch|trial|enabled)$/.test(action)){
     var repeatMode=action.slice(16);
     if(!allowed(repeatMode))return fail('V8 disabled or conflicting hook');
@@ -248,4 +271,4 @@ function run(action) {
   } else { fail('Unknown V8 helper action'); }
 }
 if(require.main===module) run(process.argv[2]||'');
-module.exports={luna:luna,waitReady:waitReady,redirectHome:redirectHome,redirectFromForeground:redirectFromForeground};
+module.exports={luna:luna,waitReady:waitReady,redirectHome:redirectHome,redirectFromForeground:redirectFromForeground,resident:resident};

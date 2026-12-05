@@ -1,7 +1,9 @@
 'use strict';
 var assert=require('assert'),fs=require('fs'),h=require('../tv/legacy-luna.js'),c=require('../tv/configd-home.js');
-assert(c.valid({original:false,pid:1,start:'123'}));
-assert(!c.valid({original:true,pid:1,start:'123'}));
+assert(c.valid({original:false,pid:123,start:'123'}));
+assert(!c.valid({original:true,pid:123,start:'123'}));
+assert(!c.valid({original:false,pid:1,start:'123'}));
+assert(!c.valid({original:false,pid:123,start:''}));
 function scenario(value,err,fg,expected,results){
   var calls=[],done=0;
   h.resident('watch',function(cb){cb(null,{appId:fg});},function(cb){cb(err,value);},function(m,close,cb){calls.push(close);cb(results.shift()||null);},function(){return true;},function(e){assert.ifError(e);done++;});

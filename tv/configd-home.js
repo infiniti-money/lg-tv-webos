@@ -19,7 +19,7 @@ function syncDir(p){var fd=fs.openSync(p,'r');try{fs.fsyncSync(fd);}finally{fs.c
 function remove(p){try{fs.unlinkSync(p);}catch(e){if(e.code!=='ENOENT')throw e;}}
 function clean(){['active','stop','heartbeat','journal.json'].forEach(function(p){remove(J+'/'+p);});fs.rmdirSync(J);syncDir(D);}
 function journal(){return JSON.parse(fs.readFileSync(J+'/journal.json','utf8'));}
-function valid(j){return j&&j.original===false&&typeof j.pid==='number'&&typeof j.start==='string';}
+function valid(j){return !!(j&&j.original===false&&typeof j.pid==='number'&&j.pid>1&&j.pid%1===0&&typeof j.start==='string'&&/^[0-9]+$/.test(j.start));}
 function restore(cb,n){n=n||0;write(false,function(e){if(e&&n<2)return setTimeout(function(){restore(cb,n+1);},1000);cb(e);});}
 function report(e){console.error(String(e));process.exitCode=1;}
 function blocked(){return ['session','armed','trial','enabled'].some(function(k){return exists(D+'/legacy-v8-'+k);})||exists('/tmp/infiniti-legacy-v8-lock')||exists(D+'/home-enabled')||exists('/var/lib/webosbrew/init.d/97-homekey')||exists('/var/luna/preferences/webosbrew_failsafe')||exists('/tmp/inputhook')||exists('/var/lib/webosbrew/init.d/inputhook')||!exists(D+'/legacy-v8-ribbon')||!exists(D+'/legacy-v8-fast');}
@@ -29,7 +29,19 @@ function recover(){
   if(live(j.pid,j.start)){try{if(!exists(J+'/stop'))save(J+'/stop','stop');}catch(e){return report(e);}return report('Guardian stopping; retry recovery after rollback completes');}
   // Serialize manual recoveries; stale recovery lock needs manual inspection.
   try{fs.mkdirSync(J+'/recover-lock',448);remove(ACTIVE);}catch(e){return report(e);}
-  restore(function(e){try{fs.rmdirSync(J+'/recover-lock');if(e)return report('ROLLBACK FAILED; journal retained: '+e);clean();console.log('ROLLBACK OK: disableHome=false');}catch(x){report(x);}});
+  restore(function(e){
+    function finish(n){
+      try{
+        if(!e&&exists('/tmp/infiniti-legacy-v8-lock/pid')&&n<20)return setTimeout(function(){finish(n+1);},250);
+        fs.rmdirSync(J+'/recover-lock');
+        if(e)return report('ROLLBACK FAILED; journal retained: '+e);
+        if(exists('/tmp/infiniti-legacy-v8-lock/pid'))return report('Configd restored; observer lock remains; journal retained');
+        clean();console.log('ROLLBACK OK: disableHome=false');
+      }catch(x){report(x);}
+    }
+    try{remove(D+'/legacy-v8-session');}catch(x){e=e||x;}
+    finish(0);
+  });
 }
 function heartbeatFresh(){try{var age=Date.now()-fs.statSync(J+'/heartbeat').mtime.getTime();return age>=0&&age<4000;}catch(e){return false;}}
 function guardian(parent,start){
@@ -79,7 +91,8 @@ function guardian(parent,start){
     if(blocked()||!live(parent,start))return report('Home mode changed during preflight');
     if(e||v!==false)return report(e||'Baseline must be false; restore manual trial first');
     try{fs.mkdirSync(J,448);save(J+'/journal.json',JSON.stringify({original:false,pid:process.pid,start:identity(process.pid)}));syncDir(J);syncDir(D);owned=true;}catch(x){return report('Cannot create durable journal: '+x);}
-    try{watcher=cp.spawn('/bin/sh',[D+'/legacy-home.sh','watch'],{stdio:'inherit'});
+    try{var env={};Object.keys(process.env).forEach(function(k){env[k]=process.env[k];});env.INFINITI_CONFIGD_GUARDIAN='1';
+      watcher=cp.spawn('/bin/sh',[D+'/legacy-home.sh','watch'],{stdio:'inherit',env:env});
       watcher.on('error',function(e){stop(e);});watcher.on('exit',function(){stop('observer exited');});
       timer=setInterval(tick,500);tick();
     }catch(x){stop(x);}

@@ -247,12 +247,21 @@ function run(action) {
   } else if(/^sync-(watch|trial|enabled)$/.test(action)){
     syncCatalog(action.slice(5));
   } else if(action==='redirect-resident-watch'){
-    var lease=DATA+'/configd-home-transaction/active';
+    var dir=DATA+'/configd-home-transaction',lease=dir+'/active';
+    function liveLease(){
+      try{
+        var j=JSON.parse(fs.readFileSync(dir+'/journal.json','utf8'));
+        if(j.original!==false||typeof j.pid!=='number'||j.pid<=1||j.pid%1!==0||!exists(lease)||!exists(dir+'/heartbeat'))return false;
+        var s=fs.readFileSync('/proc/'+j.pid+'/stat','utf8'),a=s.slice(s.lastIndexOf(')')+2).split(' ');
+        var age=Date.now()-fs.statSync(dir+'/heartbeat').mtime.getTime();
+        return a[0]!=='Z'&&a[19]===j.start&&age>=0&&age<4000;
+      }catch(e){return false;}
+    }
     resident('watch',function(cb){luna(M+'getForegroundAppInfo',{},cb,null,1000);},
       function(cb){
-        if(!exists(lease))return cb(null,false);
+        if(!liveLease())return cb(null,false);
         luna('luna://com.webos.service.config/getConfigs',{configNames:['com.webos.surfacemanager.disableHome']},function(e,r){
-          cb(e,!e&&exists(lease)&&r.configs&&r.configs['com.webos.surfacemanager.disableHome']===true);
+          cb(e,!e&&liveLease()&&r.configs&&r.configs['com.webos.surfacemanager.disableHome']===true);
         },null,1500);
       },renderSession,allowed,function(e){if(e)fail(e);});
   } else if(/^redirect-repeat-(watch|trial|enabled)$/.test(action)){

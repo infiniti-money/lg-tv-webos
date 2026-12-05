@@ -88,6 +88,7 @@ case "${1:-status}" in
     rm -f "$D/legacy-v8-ribbon" "$D/legacy-v8-fast"
     ;;
   watch)
+    [ ! -d "$D/configd-home-transaction" ] || [ "${INFINITI_CONFIGD_GUARDIAN:-}" = 1 ] || { echo 'Recover Configd transaction before ordinary watch'; exit 1; }
     check
     if [ -f "$D/legacy-v8-ribbon" ]; then no_input_hook || { echo "Input Hook conflict; clean reboot required"; exit 1; }; fi
     /usr/bin/node "$D/legacy-luna.js" probe || exit 1

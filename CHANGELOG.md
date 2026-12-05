@@ -10,6 +10,7 @@ Mỗi phiên bản mới phải có mục trong CHANGELOG.md, tệp RELEASE_NOTE
 
 | Phiên bản | Ngày UTC | Loại | Thay đổi | Ghi chú |
 |---|---|---|---|---|
+| v1.8.4 | — | Ứng viên thử nghiệm | Resident HOME liên tiếp, Node 0.12.2 runtime gate | [Chi tiết](RELEASE_NOTES_v1.8.4.md) |
 | v1.8.3 | — | Ứng viên thử nghiệm | Configd trial có rollback, Resident có điều kiện | [Chi tiết](RELEASE_NOTES_v1.8.3.md) |
 | v1.8.2 | — | Ứng viên khảo sát | Đánh giá tuyến HOME và đo bốn tình huống | [Chi tiết](RELEASE_NOTES_v1.8.2.md) |
 | v1.8.1 | — | Ứng viên, chưa phát hành | QML/KeyFilters discovery, scratch bind test, nghiên cứu upstream | [Chi tiết](RELEASE_NOTES_v1.8.1.md) |

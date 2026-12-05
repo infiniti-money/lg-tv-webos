@@ -1,3 +1,7 @@
+# v1.8.4 — True Zero Flash Professional (ứng viên)
+
+[Xem ghi chú](RELEASE_NOTES_v1.8.4.md) và [bằng chứng](docs/configd-zero-flash.vi.md). Chưa nghiệm thu TV.
+
 # v1.8.3 — Configd Zero Flash Professional (ứng viên)
 
 [Xem ghi chú](RELEASE_NOTES_v1.8.3.md) và [quy trình](docs/configd-zero-flash.vi.md). Chưa nghiệm thu TV.

@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       publish_release:
-        description: 'Explicitly publish a v1.8.3 hardware-unverified prerelease'
+        description: 'Explicitly publish a v1.8.4 hardware-unverified prerelease'
         type: boolean
         required: true
         default: false
@@ -28,6 +28,21 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
+
+      - name: Actual Node 0.12.2 runtime gate
+        shell: bash
+        run: |
+          set -euo pipefail
+          DIR="$RUNNER_TEMP/node012"
+          mkdir -p "$DIR"
+          cd "$DIR"
+          BASE=https://nodejs.org/dist/v0.12.2
+          curl --fail --silent --show-error --location --retry 3 "$BASE/node-v0.12.2-linux-x64.tar.gz" -o node-v0.12.2-linux-x64.tar.gz
+          curl --fail --silent --show-error --location --retry 3 "$BASE/SHASUMS256.txt" -o SHASUMS256.txt
+          grep '  node-v0.12.2-linux-x64.tar.gz$' SHASUMS256.txt | sha256sum -c -
+          tar -xzf node-v0.12.2-linux-x64.tar.gz
+          cd "$GITHUB_WORKSPACE"
+          "$DIR/node-v0.12.2-linux-x64/bin/node" scripts/test-node012-runtime.js
 
       - name: Validate app metadata
         shell: bash
@@ -146,7 +161,7 @@ jobs:
           files=(build/com.infinitimoney.tvhome_*.ipk)
           test "${#files[@]}" -eq 1
           VERSION=$(node -p "require('./app/appinfo.json').version")
-          test "$VERSION" = "1.8.3"
+          test "$VERSION" = "1.8.4"
           [[ "${files[0]}" == build/com.infinitimoney.tvhome_${VERSION}_*.ipk ]]
           cp "${files[0]}" build/infiniti-tv-home.ipk
           ar t build/infiniti-tv-home.ipk | grep -qx 'debian-binary'
@@ -162,16 +177,16 @@ jobs:
           git ls-files -z tv/ | xargs -0 -I {} cp -- "{}" build/infiniti-root-tools/tv/
           cp scripts/recover-lg-tv.ps1 scripts/tv-service-wake.py build/infiniti-root-tools/scripts/
           cp lgtv.py build/infiniti-root-tools/
-          cp install.sh README.vi.md CHANGELOG.md RELEASE_NOTES_v1.8.3.md docs/legacy-home-v8.vi.md docs/owner-guide.vi.md docs/release-spec-v1.6.3.vi.md docs/mount-legacy-research.vi.md docs/zero-flash.vi.md docs/configd-zero-flash.vi.md build/infiniti-root-tools/
-          (cd build && zip -qr infiniti-tv-home-root-tools-v1.8.3.zip infiniti-root-tools)
-          (cd build && sha256sum infiniti-tv-home-root-tools-v1.8.3.zip > infiniti-tv-home-root-tools-v1.8.3.zip.sha256)
-          unzip -l build/infiniti-tv-home-root-tools-v1.8.3.zip | grep -q 'tv/safe-recovery.sh'
-          unzip -l build/infiniti-tv-home-root-tools-v1.8.3.zip | grep -q 'scripts/recover-lg-tv.ps1'
-          unzip -l build/infiniti-tv-home-root-tools-v1.8.3.zip | grep -q 'scripts/tv-service-wake.py'
-          unzip -l build/infiniti-tv-home-root-tools-v1.8.3.zip | grep -q 'lgtv.py'
-          unzip -l build/infiniti-tv-home-root-tools-v1.8.3.zip | grep -q 'tv/home-repeat-diagnose.sh'
-          unzip -l build/infiniti-tv-home-root-tools-v1.8.3.zip | grep -q 'tv/perf-sample.sh'
-          (cd build && sha256sum -c infiniti-tv-home.ipk.sha256 && sha256sum -c infiniti-tv-home-root-tools-v1.8.3.zip.sha256)
+          cp install.sh README.vi.md CHANGELOG.md RELEASE_NOTES_v1.8.4.md docs/legacy-home-v8.vi.md docs/owner-guide.vi.md docs/release-spec-v1.6.3.vi.md docs/mount-legacy-research.vi.md docs/zero-flash.vi.md docs/configd-zero-flash.vi.md build/infiniti-root-tools/
+          (cd build && zip -qr infiniti-tv-home-root-tools-v1.8.4.zip infiniti-root-tools)
+          (cd build && sha256sum infiniti-tv-home-root-tools-v1.8.4.zip > infiniti-tv-home-root-tools-v1.8.4.zip.sha256)
+          unzip -l build/infiniti-tv-home-root-tools-v1.8.4.zip | grep -q 'tv/safe-recovery.sh'
+          unzip -l build/infiniti-tv-home-root-tools-v1.8.4.zip | grep -q 'scripts/recover-lg-tv.ps1'
+          unzip -l build/infiniti-tv-home-root-tools-v1.8.4.zip | grep -q 'scripts/tv-service-wake.py'
+          unzip -l build/infiniti-tv-home-root-tools-v1.8.4.zip | grep -q 'lgtv.py'
+          unzip -l build/infiniti-tv-home-root-tools-v1.8.4.zip | grep -q 'tv/home-repeat-diagnose.sh'
+          unzip -l build/infiniti-tv-home-root-tools-v1.8.4.zip | grep -q 'tv/perf-sample.sh'
+          (cd build && sha256sum -c infiniti-tv-home.ipk.sha256 && sha256sum -c infiniti-tv-home-root-tools-v1.8.4.zip.sha256)
 
       - name: Upload IPK artifact
         uses: actions/upload-artifact@v4
@@ -183,21 +198,41 @@ jobs:
             build/thumb-probe
             build/thumb-probe.sha256
 
-            build/infiniti-tv-home-root-tools-v1.8.3.zip
-            build/infiniti-tv-home-root-tools-v1.8.3.zip.sha256
+            build/infiniti-tv-home-root-tools-v1.8.4.zip
+            build/infiniti-tv-home-root-tools-v1.8.4.zip.sha256
           if-no-files-found: error
           retention-days: 30
 
-      # Candidate publication requires explicit dispatch on main; no automatic tag or merge publish.
+      # One-time v1.8.4 publication authorized by the owner on 2026-12-05.
+      # Only main, only after all previous tests and artifact upload, never overwrite a tag.
+      - name: Authorize candidate publication
+        id: release_gate
+        if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish_release)) }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION=$(node -p "require('./app/appinfo.json').version")
+          if [ "$VERSION" != "1.8.4" ]; then
+            echo 'publish=false' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          EXISTING=$(git ls-remote --tags origin "refs/tags/v$VERSION")
+          if [ "$GITHUB_EVENT_NAME" = push ] && [ -n "$EXISTING" ]; then
+            echo 'Version tag already exists; skip automatic publication'
+            echo 'publish=false' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo 'publish=true' >> "$GITHUB_OUTPUT"
+
       - name: Create candidate version tag
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_release && github.ref == 'refs/heads/main' }}
+        if: ${{ steps.release_gate.outputs.publish == 'true' }}
         shell: bash
         run: |
           set -euo pipefail
           test "$GITHUB_REF" = "refs/heads/main" || { echo 'ERROR: Only main can be released'; exit 1; }
           VERSION=$(node -p "require('./app/appinfo.json').version")
           [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo 'ERROR: Invalid app version'; exit 1; }
-          test "$VERSION" = "1.8.3" || { echo 'ERROR: Candidate requires v1.8.3'; exit 1; }
+          test "$VERSION" = "1.8.4" || { echo 'ERROR: Candidate requires v1.8.4'; exit 1; }
           TAG="v$VERSION"
           echo "RELEASE_TAG=$TAG" >> "$GITHUB_ENV"
           existing=$(git ls-remote --tags origin "refs/tags/$TAG^{}" | awk '{print $1}')
@@ -213,7 +248,7 @@ jobs:
           fi
 
       - name: Publish candidate release
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_release && github.ref == 'refs/heads/main' }}
+        if: ${{ steps.release_gate.outputs.publish == 'true' }}
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ env.RELEASE_TAG || github.ref_name }}
@@ -226,8 +261,8 @@ jobs:
             build/thumb-probe
             build/thumb-probe.sha256
 
-            build/infiniti-tv-home-root-tools-v1.8.3.zip
-            build/infiniti-tv-home-root-tools-v1.8.3.zip.sha256
+            build/infiniti-tv-home-root-tools-v1.8.4.zip
+            build/infiniti-tv-home-root-tools-v1.8.4.zip.sha256
           fail_on_unmatched_files: true
           generate_release_notes: true
-          body_path: RELEASE_NOTES_v1.8.3.md
+          body_path: RELEASE_NOTES_v1.8.4.md

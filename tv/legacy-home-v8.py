@@ -113,6 +113,7 @@ class HomeQueue(object):
         self.pending, self.due = False, 0
         self.last_press, self.pending_since, self.repeat = None, 0, False
         self.hidden_at = None
+        self.ribbon_seen = False
         self.received, self.coalesced, self.started, self.completed = 0, 0, 0, 0
 
     def press(self, now):
@@ -120,6 +121,8 @@ class HomeQueue(object):
         self.last_press = now
         self.received += 1
         self.hidden_at = None
+        if not self.pending:
+            self.ribbon_seen = False
         if self.pending:
             self.coalesced += 1
         else:
@@ -137,8 +140,13 @@ class HomeQueue(object):
         action = 'redirect-' + self.mode if kind == 'home' else ('wake-enabled' if kind == 'wake' else 'power')
         if kind == 'home' and self.repeat:
             action = 'redirect-repeat-' + self.mode
-        if kind == 'home' and self.mode == 'watch' and self.hidden_at is not None and 0 <= now - self.hidden_at <= 0.5 and os.path.isfile(os.path.join(DATA, 'configd-home-transaction', 'active')):
-            action = 'redirect-resident-watch'
+        # Opt-in Configd lease: repeated presses are intent coalescing, not evidence
+        # of a broken render. Explicit SHOWN still forces the old recovery path.
+        if kind == 'home' and self.mode == 'watch' and os.path.isfile(os.path.join(DATA, 'configd-home-transaction', 'active')):
+            if not self.ribbon_seen or (self.hidden_at is not None and 0 <= now - self.hidden_at <= 0.5):
+                action = 'redirect-resident-watch'
+            else:
+                action = 'redirect-repeat-watch'
         try:
             self.pid = self.spawn(action)
         except OSError as e:
@@ -150,6 +158,7 @@ class HomeQueue(object):
             self.pending = False
             self.repeat = False
             self.hidden_at = None
+            self.ribbon_seen = False
             self.started += 1
             log('Home trigger; dispatched=%d' % self.started)
         elif kind == 'wake':
@@ -260,8 +269,11 @@ def ribbon_events(queue, events, now, fast=False):
         log('V9 ribbon %s; foreground_tan=%d' % (state, own))
         if state == 'shown':
             queue.hidden_at = None
+            if queue.pending:
+                queue.ribbon_seen = True
         elif state == 'hidden' and queue.pending and queue.last_press is not None and 0 <= now - queue.last_press <= 0.5:
             queue.hidden_at = now
+            queue.ribbon_seen = False
         if state == 'shown' and queue.pending and queue.last_press is not None and 0 <= now - queue.last_press <= 1.5:
             if own:
                 queue.repeat = True

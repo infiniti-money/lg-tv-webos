@@ -137,7 +137,7 @@ function renderSession(mode, closeFirst, callback, options) {
     if(done)return;
     function launch(){
       if(done || !allowed(mode))return finish(new Error('launch canceled'));
-      luna(M+'launch',{id:APP,params:{infinitiRenderToken:token,infinitiRenderPort:server.address().port}},function(e){
+      luna(M+'launch',{id:APP,params:{infinitiRenderToken:token,infinitiRenderPort:server.address().port,infinitiResident:options.resident===true}},function(e){
         if(done)return;
         if(e)return finish(e);
         launchOK=true;check();complete();
@@ -185,16 +185,28 @@ function redirectFromForeground(mode, probe, session, guard, callback, report) {
   });
 }
 // The observer supplies a fresh correlated HIDDEN event; verify Configd again.
-function resident(mode, probe, config, session, guard, callback) {
+function resident(mode, probe, config, session, guard, callback, report) {
+  report=report||function(){};
   if(!guard(mode))return callback(new Error('launch canceled'));
   config(function(e,v){
     if(!guard(mode))return callback(new Error('launch canceled'));
     if(e||v!==true)return session(mode,true,callback);
     probe(function(e2,r){
       if(!guard(mode))return callback(new Error('launch canceled'));
-      if(e2||!r||!r.appId||r.appId==='UNKNOWN')return session(mode,true,callback);
-      // No close, but fresh render acknowledgement still required; bounded fallback.
-      redirectHome(mode,session,guard,callback);
+      if(e2||!r||typeof r.appId!=='string'||!r.appId.trim()||r.appId.toUpperCase()==='UNKNOWN')return session(mode,true,callback);
+      // Experimental no-close preference, not proof of native ribbon absence.
+      // Re-use the existing window and ask for a fresh render proof without a UI rebuild.
+      report('Smart HOME: resident no-close, foreground='+r.appId);
+      session(mode,false,function(err){
+        if(!err)return callback(null);
+        if(!guard(mode))return callback(new Error('launch canceled'));
+        // Recheck lease after timeout; never treat missing ACK as success.
+        config(function(e3,active){
+          if(!guard(mode)||e3||active!==true)return callback(new Error('Configd lease lost before close fallback'));
+          report('Smart HOME: bounded close fallback ('+err.message+')');
+          session(mode,true,callback);
+        });
+      },{deadline:2500,launchTimeout:1200,resident:r.appId===APP});
     });
   });
 }
@@ -248,7 +260,7 @@ function run(action) {
     syncCatalog(action.slice(5));
   } else if(action==='redirect-resident-watch'){
     var dir=DATA+'/configd-home-transaction',lease=dir+'/active';
-    function liveLease(){
+    var liveLease = function(){
       try{
         var j=JSON.parse(fs.readFileSync(dir+'/journal.json','utf8'));
         if(j.original!==false||typeof j.pid!=='number'||j.pid<=1||j.pid%1!==0||!exists(lease)||!exists(dir+'/heartbeat'))return false;
@@ -256,14 +268,14 @@ function run(action) {
         var age=Date.now()-fs.statSync(dir+'/heartbeat').mtime.getTime();
         return a[0]!=='Z'&&a[19]===j.start&&age>=0&&age<4000;
       }catch(e){return false;}
-    }
+    };
     resident('watch',function(cb){luna(M+'getForegroundAppInfo',{},cb,null,1000);},
       function(cb){
         if(!liveLease())return cb(null,false);
         luna('luna://com.webos.service.config/getConfigs',{configNames:['com.webos.surfacemanager.disableHome']},function(e,r){
           cb(e,!e&&liveLease()&&r.configs&&r.configs['com.webos.surfacemanager.disableHome']===true);
         },null,1500);
-      },renderSession,allowed,function(e){if(e)fail(e);});
+      },renderSession,allowed,function(e){if(e)fail(e);},function(s){console.log(s);});
   } else if(/^redirect-repeat-(watch|trial|enabled)$/.test(action)){
     var repeatMode=action.slice(16);
     if(!allowed(repeatMode))return fail('V8 disabled or conflicting hook');

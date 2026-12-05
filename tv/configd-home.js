@@ -70,7 +70,10 @@ function guardian(parent,start){
   }
   function tick(){
     if(stopping||busy)return;
-    if(!live(parent,start)||exists(J+'/stop')||process.uptime()>=deadline||exists('/var/luna/preferences/webosbrew_failsafe')||exists('/tmp/inputhook')||exists('/var/lib/webosbrew/init.d/inputhook'))return stop('lease ended or conflict');
+    if(process.uptime()>=deadline)return stop('lease expired (180s)');
+    if(!live(parent,start))return stop('SSH parent lost');
+    if(exists(J+'/stop'))return stop('manual recovery requested');
+    if(exists('/var/luna/preferences/webosbrew_failsafe')||exists('/tmp/inputhook')||exists('/var/lib/webosbrew/init.d/inputhook'))return stop('Home hook conflict');
     // The observer log is local, freshly truncated, and bounded per read.
     try{var fd=fs.openSync(LOG,'r'),buf=new Buffer(8192),n;try{n=fs.readSync(fd,buf,0,buf.length,offset);}finally{fs.closeSync(fd);}offset+=n;var lines=(tail+buf.slice(0,n).toString()).split('\n');tail=lines.pop().slice(-4096);lines.forEach(function(line){if(/READY: press Home 773/.test(line))ready=true;if(/input: \/dev\/input\/event[0-9]+/.test(line))opened=true;});}catch(e){return stop('log unavailable: '+e);}
     if(!active){

@@ -1,0 +1,11 @@
+'use strict';
+// Run with actual Node 0.12.2. No TV actions: compile all TV JS, import safe modules.
+var assert=require('assert'),fs=require('fs'),vm=require('vm'),path=require('path');
+assert.strictEqual(process.version,'v0.12.2');
+fs.readdirSync('tv').filter(function(p){return /\.js$/.test(p);}).forEach(function(p){
+  new vm.Script(fs.readFileSync(path.join('tv',p),'utf8').replace(/^#![^\n]*\n/,'\n'),{filename:p});
+});
+require('../tv/legacy-luna.js');
+require('../tv/configd-home.js');
+require('./test-configd-home.js');
+console.log('Actual Node 0.12.2 syntax and Configd/Resident fixtures passed');

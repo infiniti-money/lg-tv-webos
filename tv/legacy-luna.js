@@ -202,7 +202,7 @@ function resident(mode, probe, config, session, guard, callback, report) {
         if(!guard(mode))return callback(new Error('launch canceled'));
         // Recheck lease after timeout; never treat missing ACK as success.
         config(function(e3,active){
-          if(!guard(mode))return callback(new Error('launch canceled'));
+          if(!guard(mode)||e3||active!==true)return callback(new Error('Configd lease lost before close fallback'));
           report('Smart HOME: bounded close fallback ('+err.message+')');
           session(mode,true,callback);
         });

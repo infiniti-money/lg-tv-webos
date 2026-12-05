@@ -25,3 +25,9 @@ assert(src.indexOf('process.uptime()+180')>=0);
 assert(src.indexOf('ROLLBACK FAILED; journal retained')>=0);
 assert(src.indexOf('Baseline must be false')>=0);
 console.log('Configd journal validation and resident routing fixtures passed; lifecycle hardware unverified.');
+
+var calls=[],checks=0;
+h.resident('watch',function(cb){cb(null,{appId:'com.infinitimoney.tvhome'});},
+  function(cb){checks++;cb(null,checks===1);},
+  function(m,close,cb){calls.push(close);cb(Error('no ACK'));},
+  function(){return true;},function(e){assert.ok(e);assert.deepStrictEqual(calls,[false]);});

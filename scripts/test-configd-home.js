@@ -7,7 +7,7 @@ assert(!c.valid({original:false,pid:123,start:''}));
 function scenario(value,err,fg,expected,results){
   var calls=[],done=0;
   h.resident('watch',function(cb){cb(null,{appId:fg});},function(cb){cb(err,value);},function(m,close,cb){calls.push(close);cb(results.shift()||null);},function(){return true;},function(e){assert.ifError(e);done++;});
-  assert.deepStrictEqual(calls,expected);assert.strictEqual(done,1);
+  assert.strictEqual(JSON.stringify(calls),JSON.stringify(expected));assert.strictEqual(done,1);
 }
 scenario(true,null,'com.infinitimoney.tvhome',[false],[]);
 scenario(false,null,'com.infinitimoney.tvhome',[true],[]);
@@ -30,4 +30,4 @@ var calls=[],checks=0;
 h.resident('watch',function(cb){cb(null,{appId:'com.infinitimoney.tvhome'});},
   function(cb){checks++;cb(null,checks===1);},
   function(m,close,cb){calls.push(close);cb(Error('no ACK'));},
-  function(){return true;},function(e){assert.ok(e);assert.deepStrictEqual(calls,[false]);});
+  function(){return true;},function(e){assert.ok(e);assert.strictEqual(JSON.stringify(calls),'[false]');});

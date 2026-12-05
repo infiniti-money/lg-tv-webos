@@ -43,7 +43,7 @@ module.exports={assess:assess};
 if(require.main===module){
   try{
     if(process.argv.length<3||process.argv.length>4)throw Error('Usage: node zero-flash-assess.js discovery.json [trials.json]');
-    function read(p){if(fs.statSync(p).size>1024*1024)throw Error('Input too large');return JSON.parse(fs.readFileSync(p,'utf8'));}
+    var read=function(p){if(fs.statSync(p).size>1024*1024)throw Error('Input too large');return JSON.parse(fs.readFileSync(p,'utf8'));};
     console.log(JSON.stringify(assess(read(process.argv[2]),process.argv[3]?read(process.argv[3]):null),null,2));
   }catch(e){console.error(e.message);process.exit(2);}
 }

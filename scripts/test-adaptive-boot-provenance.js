@@ -21,6 +21,7 @@ p=proof();assert.strictEqual(p.pid,3430);assert.strictEqual(c.lifecycle(p).wait[
 delete files[F];assert.strictEqual(c.lifecycle(p).wait.length,1);delete files[L];delete procs[3430];assert.strictEqual(c.lifecycle(p).wait.length+c.lifecycle(p).hard.length,0);
 files[F]=fixture.failsafe;assert.strictEqual(c.lifecycle(p).hard[0],'HOME_BREW_FAILSAFE_CHANGED');
 p=proof();files[L].ino++;assert.strictEqual(c.lifecycle(p).hard[0],'HOME_BREW_STARTUP_LOCK_CHANGED');
+p=proof();delete files[L];assert.strictEqual(c.lifecycle(p).wait.length,1);files[L]=fixture.startupLock;assert.strictEqual(c.lifecycle(p).hard[0],'HOME_BREW_STARTUP_LOCK_CHANGED');
 p=proof();files[M].ino++;assert.strictEqual(c.lifecycle(p).hard[0],'HOME_BREW_BOOT_PROOF_INVALID');
 p=proof();procs[3430].start='9999';assert.strictEqual(c.lifecycle(p).hard[0],'HOME_BREW_STARTUP_PID_CHANGED');
 p=proof();procs[3029].start='9999';assert.strictEqual(c.lifecycle(p).hard[0],'HOME_BREW_STARTUP_PROVENANCE_CHANGED');
@@ -36,4 +37,7 @@ reset();procs[3497].fd200.error='EACCES';assert.strictEqual(c.capture(3500),null
 reset();files[L].uid=1000;assert.strictEqual(c.capture(3500),null);
 reset();files[F].mode=41471;assert.strictEqual(c.capture(3500),null);
 p=proof();var ticks=0,done=false;policy.readiness(function(cb){cb(c.lifecycle(p));},function(){return ticks;},function(fn){ticks++;fn();},function(e){assert.strictEqual(e.message,'adaptive readiness timeout');done=true;},function(){},90);assert.ok(done);assert.strictEqual(ticks,90);
+p=proof();var sequence=0,completed=false,logs=[];
+policy.readiness(function(cb){sequence++;if(sequence===2){delete files[F];delete files[L];delete procs[3430];}cb(c.lifecycle(p));},function(){return sequence;},function(fn){fn();},function(e){assert.ifError(e);completed=true;},function(l){logs.push(l);},90);
+assert.ok(completed);assert.strictEqual(sequence,3);assert.ok(logs.indexOf('readiness sample 1/2')>=0);assert.ok(logs.indexOf('readiness sample 2/2')>=0);
 console.log('LG webOS exact BusyBox 1.22.1 topology fixture: service proof, FD200 absent vs unreadable, marker/lock identity, PID reuse, crash branch, timeout passed');

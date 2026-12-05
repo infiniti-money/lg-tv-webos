@@ -155,6 +155,7 @@ jobs:
           python3 -c 'import json; d=json.load(open("build/loader-audit.json")); p=next(x for x in d["files"] if x["file"]=="thumb-probe"); assert any(i["name"]=="pthread_create@GLIBC_2.4" and i["provider"]=="libpthread.so.0" and i["status"]=="MATCH" for i in p["imports"])'
           sudo apt-get install -y busybox
           busybox timeout 2 true
+          INFINITI_TEST_BUSYBOX=1 "$RUNNER_TEMP/node012/node-v0.12.2-linux-x64/bin/node" scripts/test-homebrew-hook-process.js
           timeout -k 1 2 true
 
       - name: Package without modern-JS minification

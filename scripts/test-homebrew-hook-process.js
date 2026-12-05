@@ -13,7 +13,8 @@ write(data+'/configd-permanent-enabled','armed');
 write(data+'/legacy-luna.js',"exports.luna=function(u,p,cb){cb(null,{state:'Active',appId:'test.app'});};");
 write(data+'/configd-home.js',"var fs=require('fs');exports.bootId=function(){return fs.readFileSync('/proc/sys/kernel/random/boot_id','utf8').trim();};exports.validBoot=function(b){return /^[0-9a-f-]{36}$/.test(b);};exports.identity=function(p){return '1';};exports.preflight=function(){return {hard:[],wait:[]};};exports.read=function(cb){cb(null,false);};if(require.main===module){if(fs.existsSync("+JSON.stringify(flag)+")||fs.existsSync("+JSON.stringify(mark+'.lock')+")){fs.writeFileSync("+JSON.stringify(early)+",'bad');process.exit(1);}fs.writeFileSync("+JSON.stringify(guard)+",'ok');}");
 write(hook,'#!/bin/sh\n"'+process.execPath+'" "'+data+'/configd-supervisor.js" capture-hook >> "'+log+'" 2>&1 </dev/null\nexit $?\n',448);
-write(startup,'#!/bin/bash\nset -e\nexec 200>"'+mark+'.lock"\nflock -x -n 200\ntrap \'rm -f "'+mark+'.lock"\' EXIT\ntouch "'+mark+'" "'+flag+'"\nrun-parts "'+init+'" 200>&-\ntest ! -e "'+guard+'"\nsleep 2\ntest ! -e "'+guard+'"\nrm -f "'+flag+'"\n',448);
+var runParts=process.env.INFINITI_TEST_BUSYBOX==='1'?'busybox run-parts':'run-parts';
+write(startup,'#!/bin/bash\nset -e\nexec 200>"'+mark+'.lock"\nflock -x -n 200\ntrap \'rm -f "'+mark+'.lock"\' EXIT\ntouch "'+mark+'" "'+flag+'"\n'+runParts+' "'+init+'" 200>&-\ntest ! -e "'+guard+'"\nsleep 2\ntest ! -e "'+guard+'"\nrm -f "'+flag+'"\n',448);
 var child=cp.spawn('/bin/bash',[startup],{stdio:'ignore'}),done=false,attempt=0;
 function cleanup(){try{cp.spawnSync('rm',['-rf',dir]);}catch(e){}}
 child.on('error',function(e){cleanup();throw e;});
@@ -23,7 +24,7 @@ child.on('exit',function(code){
   if(fs.existsSync(guard)){
    var l=fs.readFileSync(log,'utf8');assert.ok(l.indexOf('normal Homebrew startup verified')>=0);assert.ok(l.indexOf('readiness sample 2/2')>=0);assert.ok(!fs.existsSync(early));
    // Wait until detached worker has finished its bounded recovery.
-   if(!fs.existsSync(dir+'/supervisor.lock')){done=true;cleanup();console.log('Real Homebrew hook process: detached, FD200 released, startup returns, guardian only after readiness 2/2');return;}
+   if(!fs.existsSync(dir+'/supervisor.lock')){done=true;cleanup();console.log('Real Homebrew hook process ('+runParts+'): detached, FD200 released, startup returns, guardian only after readiness 2/2');return;}
   }
   if(++attempt>100){if(fs.existsSync(log))console.error(fs.readFileSync(log,'utf8'));cleanup();throw Error('real hook worker timed out');}
   setTimeout(poll,100);

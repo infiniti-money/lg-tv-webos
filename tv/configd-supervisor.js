@@ -100,7 +100,8 @@ function initialProof(p){
 function lifecycle(p){
   var r={hard:[],wait:[]};
   if(!validProof(p)||!sameMarker(p.marker,marker(MARK))){r.hard.push('HOME_BREW_BOOT_PROOF_INVALID');return r;}
-  if(!absent(HBLOCK)&&!sameMarker(p.lock,marker(HBLOCK))){r.hard.push('HOME_BREW_STARTUP_LOCK_CHANGED');return r;}
+  if(!absent(HBLOCK)&&(!sameMarker(p.lock,marker(HBLOCK))||p.lockClearSeen)){r.hard.push('HOME_BREW_STARTUP_LOCK_CHANGED');return r;}
+  if(absent(HBLOCK))p.lockClearSeen=true;
   if(!absent(FAIL)&&(!sameMarker(p.failsafe,marker(FAIL))||p.clearSeen)){r.hard.push('HOME_BREW_FAILSAFE_CHANGED');return r;}
   if(absent(FAIL))p.clearSeen=true;
   var owner=proc(p.pid);

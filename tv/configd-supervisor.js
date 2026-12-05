@@ -3,13 +3,14 @@
 'use strict';
 var fs=require('fs'),cp=require('child_process'),c=require('./configd-home.js'),policy=require('./permanent-policy.js');
 var D='/home/root/lg-tv-vibehack',J=D+'/configd-home-transaction',P=D+'/configd-permanent-enabled',L='/tmp/infiniti-configd-supervisor.lock';
-var helper=D+'/configd-home.js',child=null,timer=null,killTimer=null,stopping=false,locked=false;
+var helper=D+'/configd-home.js',child=null,timer=null,killTimer=null,stopping=false,locked=false,recovering=false;
 function exists(p){return fs.existsSync(p);}
 function log(s){console.log(new Date().toISOString()+' Supervisor: '+s);}
 function disarm(){try{fs.unlinkSync(P);}catch(e){if(e.code!=='ENOENT')throw e;}var fd=fs.openSync(D,'r');try{fs.fsyncSync(fd);}finally{fs.closeSync(fd);}}
 function finish(code){clearInterval(timer);clearTimeout(killTimer);if(locked){try{fs.rmdirSync(L);}catch(e){log(e.message);code=1;}locked=false;}process.exitCode=code;}
 function readReady(cb){var deadline=process.uptime()+90;function attempt(){c.read(function(e,v){if(!e)return cb(null,v);if(process.uptime()>=deadline)return cb(e);setTimeout(attempt,1000);});}attempt();}
 function recoverThenExit(){
+  if(recovering)return;recovering=true;
   clearInterval(timer);clearTimeout(killTimer);
   try{disarm();}catch(e){log('disarm failed: '+e);return finish(1);}
   // Let a previously submitted Luna request settle before the recovery write.
@@ -37,10 +38,12 @@ function activate(){
     fd=fs.openSync(D+'/configd-home-trial-'+process.pid+'.log','w',384);
     child=cp.spawn('/usr/bin/node',[helper,'guardian',String(process.pid),c.identity(process.pid),'permanent'],{stdio:['ignore',fd,fd]});
   }catch(e){log(e.message);return recoverThenExit();}finally{if(typeof fd==='number')fs.closeSync(fd);}
-  child.on('error',function(e){log(e.message);child=null;recoverThenExit();});
-  child.on('exit',function(code,signal){log('guardian exited '+code+' '+signal);child=null;recoverThenExit();});
+  var pid=child.pid,pulsePath='/tmp/infiniti-configd-pulse-'+pid;
+  function exited(){try{fs.unlinkSync(pulsePath);}catch(e){}child=null;recoverThenExit();}
+  child.on('error',function(e){log(e.message);exited();});
+  child.on('exit',function(code,signal){log('guardian exited '+code+' '+signal);exited();});
   timer=setInterval(function(){
-    var pulse=false,age=0;try{age=Date.now()-fs.statSync(J+'/guardian-pulse').mtime.getTime();pulse=true;}catch(e){}
+    var pulse=false,age=0;try{age=Date.now()-fs.statSync(pulsePath).mtime.getTime();pulse=true;}catch(e){}
     if(policy.watchdog(age,(process.uptime()-started)*1000,pulse,false,exists(P))==='stop')stop('guardian heartbeat or enable flag lost');
   },1000);
 }
@@ -51,6 +54,7 @@ function main(){
   var present=exists(J),j=null,valid=false;
   if(present){try{j=JSON.parse(fs.readFileSync(J+'/journal.json','utf8'));valid=c.valid(j);}catch(e){}}
   var plan=policy.bootPlan(present,valid,j&&c.sameBoot(j),j&&c.live(j.pid,j.start),exists(P));
+  if(present&&!c.bootId()){log('boot identity unavailable; no automatic recovery');try{disarm();}catch(e){log(e.message);}return finish(1);}
   log('boot plan: '+plan);
   if(plan==='busy')return finish(1);
   if(plan==='blocked'){try{disarm();}catch(e){log(e.message);}return finish(1);}

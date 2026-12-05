@@ -9,4 +9,5 @@ require('../tv/legacy-luna.js');
 require('../tv/configd-home.js');
 require('./test-configd-home.js');
 require('./test-permanent-home.js');
+require('./test-permanent-recovery.js');
 console.log('Actual Node 0.12.2 syntax and Configd/Resident fixtures passed');

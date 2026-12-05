@@ -49,6 +49,8 @@ def allowed(mode):
             '/media/cryptofs/apps/usr/palm/applications')):
         return False
     if mode == 'watch':
+        if os.environ.get('INFINITI_CONFIGD_PERMANENT') == '1' and not os.path.isfile(os.path.join(DATA, 'configd-permanent-enabled')):
+            return False
         return exists('session')
     if mode == 'trial':
         return exists('trial') and not exists('enabled')

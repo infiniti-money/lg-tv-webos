@@ -11,3 +11,5 @@ Mặc định không tạo hook hoặc bật permanent. Sau sao lưu và configd
 - permanent-off hoặc disable: xóa opt-in trước, yêu cầu rollback; nếu đang dừng kiểm tra lại rồi retry. safe-recovery giữ hook phục hồi nếu journal còn. Không xóa journal thủ công. Chỉ reboot sau khi false, journal false, active false, permanent false. Không chỉnh firmware, không grab, không mount.
 ## Gate phần cứng
 Trước permanent-arm: v1.8.5 configd-trial, backup, xác nhận SSH và remote. Thử lần boot đầu, standby, mất SSH (permanent phải tiếp tục), permanent-off, emergency recovery. Mô phỏng mất guardian và stale journal trong CI là policy fixtures, chưa phải power loss vật lý. Sau khi có phương tiện cứu hộ và kiểm thử an toàn mới cân nhắc mất nguồn active. Không thử khi ghi IPK. Không chứng nhận 24/7 hoặc Zero Flash boot trước thử thực tế.
+
+- Supervisor pulse ghi vào /tmp, log guardian tối đa 4 MiB mỗi phiên thường trực; chạm giới hạn thì disarm an toàn để tránh làm đầy lưu trữ. Chưa có xoay log liên tục. Boot readiness chờ tối đa 90s, observer activation tối đa 125s. Không bảo đảm phục hồi nếu cả hai tiến trình chết, Luna lỗi kéo dài hoặc Homebrew không chạy.

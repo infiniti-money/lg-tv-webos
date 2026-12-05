@@ -85,6 +85,7 @@ jobs:
           node scripts/test-zero-flash-assess.js
           node scripts/test-configd-home.js
           node scripts/test-permanent-home.js
+          node scripts/test-permanent-recovery.js
           sh scripts/test-native-observer.sh
 
 

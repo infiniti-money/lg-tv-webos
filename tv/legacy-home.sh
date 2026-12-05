@@ -119,10 +119,11 @@ HOOK
     rm -f "$D/legacy-v8-ribbon" "$D/legacy-v8-fast"
     ;;
   watch)
+    [ ! -e "$P" ] || [ "${INFINITI_CONFIGD_PERMANENT:-}" = 1 ] || { echo 'Permanent mode armed; disable first'; exit 1; }
     [ ! -d "$D/configd-home-transaction" ] || [ "${INFINITI_CONFIGD_GUARDIAN:-}" = 1 ] || { echo 'Recover Configd transaction before ordinary watch'; exit 1; }
     check
     if [ -f "$D/legacy-v8-ribbon" ]; then no_input_hook || { echo "Input Hook conflict; clean reboot required"; exit 1; }; fi
-    /usr/bin/node "$D/legacy-luna.js" probe || exit 1
+    if [ "${INFINITI_CONFIGD_PERMANENT:-}" != 1 ]; then /usr/bin/node "$D/legacy-luna.js" probe || exit 1; fi
     [ ! -e "$D/legacy-v8-enabled" ] && [ ! -e "$D/legacy-v8-armed" ] ||
       { echo "Disable boot mode before interactive testing"; exit 1; }
     [ ! -e "$D/legacy-v8-session" ] || { echo "Session already armed; use disable first"; exit 1; }

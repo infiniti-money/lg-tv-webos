@@ -36,51 +36,89 @@ var MARK='/tmp/webosbrew_startup',HBLOCK=MARK+'.lock',FAIL='/var/luna/preference
 var INIT='/var/lib/webosbrew/init.d',HOOK=INIT+'/infiniti-configd-supervisor';
 var startupPaths=['/var/lib/webosbrew/startup.sh','/media/developer/apps/usr/palm/services/org.webosbrew.hbchannel.service/startup.sh','/media/cryptofs/apps/usr/palm/services/org.webosbrew.hbchannel.service/startup.sh'];
 var proof=null, T='/tmp/infiniti-configd-boot-proof.json';
+var captureError='';
 function proc(pid){
   try{var raw=fs.readFileSync('/proc/'+pid+'/stat','utf8'),a=raw.slice(raw.lastIndexOf(')')+2).trim().split(/\s+/);
     if(a[0]==='Z'||a[0]==='X'||!/^\d+$/.test(a[19]||''))return null;
-    return {pid:pid,parent:Number(a[1]),start:a[19],args:fs.readFileSync('/proc/'+pid+'/cmdline','utf8').split('\0').filter(Boolean)};
+    return {pid:pid,parent:Number(a[1]),start:a[19],exe:fs.readlinkSync('/proc/'+pid+'/exe'),args:fs.readFileSync('/proc/'+pid+'/cmdline','utf8').split('\0').filter(Boolean)};
   }catch(e){return null;}
 }
-function hasFd(pid){try{fs.lstatSync('/proc/'+pid+'/fd/200');return true;}catch(e){return e.code!=='ENOENT';}}
+function fdState(pid){try{fs.lstatSync('/proc/'+pid+'/fd/200');return 'present';}catch(e){return e.code==='ENOENT'?'absent':'unknown';}}
+function hasFd(pid){return fdState(pid)!=='absent';}
 function ownsLock(pid){try{var a=fs.statSync(HBLOCK),b=fs.statSync('/proc/'+pid+'/fd/200');return a.dev===b.dev&&a.ino===b.ino;}catch(e){return false;}}
+function marker(path){try{var a=fs.lstatSync(path);if(!a.isFile()||a.uid!==process.getuid())return null;return {dev:a.dev,ino:a.ino,mtime:a.mtime.getTime()};}catch(e){return null;}}
+function sameMarker(a,b){return !!(a&&b&&a.dev===b.dev&&a.ino===b.ino&&a.mtime===b.mtime);}
+function absent(path){try{fs.lstatSync(path);return false;}catch(e){return e.code==='ENOENT';}}
 function startupArg(p){return p.args.some(function(a){return startupPaths.indexOf(a)>=0;});}
 function runPartsArg(p){return p.args.some(function(a){return /(^|\/)run-parts$/.test(a);})&&p.args.indexOf(INIT)>=0;}
-function capture(self){
-  var boot=c.bootId(),me=proc(self),chain=[],p=me,i;
-  if(!c.validBoot(boot)||!me||!exists(MARK)||!exists(FAIL)||!exists(HBLOCK)||hasFd(self))return null;
-  for(i=0;i<8&&p&&p.parent>1;i++){p=proc(p.parent);if(p)chain.push(p);}
-  var hook=-1,run=-1;
-  for(i=0;i<chain.length;i++){
-    p=chain[i];
-    if(hook<0&&p.args.indexOf(HOOK)>=0&&!hasFd(p.pid)){hook=i;continue;}
-    if(hook>=0&&run<0&&runPartsArg(p)&&!hasFd(p.pid)){run=i;continue;}
-    if(run>=0&&startupArg(p)&&ownsLock(p.pid))return {boot:boot,pid:p.pid,start:p.start};
-  }
-  return null;
+function equalArgs(p,a){return !!p&&p.args.length===a.length&&p.args.every(function(v,i){return v===a[i];});}
+function sameProc(a,b){return !!(a&&b&&a.pid===b.pid&&a.parent===b.parent&&a.start===b.start&&a.exe===b.exe&&equalArgs(a,b.args));}
+function busy(p){return !!p&&p.exe==='/bin/busybox.nosuid';}
+function ordered(a,b){return !!(a&&b&&a.parent===b.pid&&Number(a.start)>=Number(b.start));}
+function serviceChain(owner,wrapper,service,hub){
+  return busy(owner)&&busy(wrapper)&&
+    owner.args.length===2&&owner.args[0]==='/bin/bash'&&startupPaths.indexOf(owner.args[1])>=0&&
+    equalArgs(wrapper,['/bin/sh','-c',owner.args[1]])&&
+    !!service&&service.exe==='/usr/bin/node'&&equalArgs(service,['org.webosbrew.hbchannel.service'])&&
+    !!hub&&hub.exe==='/usr/sbin/ls-hubd'&&equalArgs(hub,['/usr/sbin/ls-hubd','--conf','/etc/luna-service2/ls-hubd.conf'])&&hub.parent===1&&
+    ordered(owner,wrapper)&&ordered(wrapper,service)&&ordered(service,hub);
 }
-function validProof(p){return !!(p&&c.validBoot(p.boot)&&p.boot===c.bootId()&&typeof p.pid==='number'&&p.pid>1&&p.pid%1===0&&typeof p.start==='string'&&/^\d+$/.test(p.start));}
-function initialProof(p){var owner=p&&proc(p.pid);return validProof(p)&&owner&&owner.start===p.start&&startupArg(owner)&&ownsLock(p.pid)&&exists(MARK)&&exists(FAIL)&&!hasFd(process.pid);}
+function reject(reason){captureError=reason;return null;}
+function capture(self){
+  captureError='';
+  var boot=c.bootId(),me=proc(self),m=marker(MARK),l=marker(HBLOCK),f=marker(FAIL);
+  if(!c.validBoot(boot)||!me)return reject('BOOT_OR_CAPTURE_IDENTITY');
+  if(!m||!l||!f)return reject('STARTUP_MARKERS_UNVERIFIED');
+  if(hasFd(self))return reject('CAPTURE_FD200_NOT_CLOSED');
+  var hook=proc(me.parent),run=hook&&proc(hook.parent),owner=run&&proc(run.parent);
+  if(!ordered(me,hook)||!hook||hook.args.indexOf(HOOK)<0||hasFd(hook.pid))return reject('HOOK_ANCESTRY_OR_FD200');
+  if(!ordered(hook,run)||!runPartsArg(run)||hasFd(run.pid))return reject('RUN_PARTS_ANCESTRY_OR_FD200');
+  if(!ordered(run,owner)||!startupArg(owner))return reject('STARTUP_ANCESTRY');
+  var p={boot:boot,pid:owner.pid,start:owner.start,owner:owner,marker:m,lock:l,failsafe:f,method:'FD200'};
+  if(ownsLock(owner.pid))return p;
+  // LG BusyBox 1.22.1 closes FD200 on the startup shell itself. Only
+  // the exact observed service ancestry is eligible for this alternative.
+  if(fdState(owner.pid)!=='absent')return reject('STARTUP_FD200_MISMATCH_OR_UNREADABLE');
+  var wrapper=proc(owner.parent),service=wrapper&&proc(wrapper.parent),hub=service&&proc(service.parent);
+  if(!busy(hook)||!busy(run)||!equalArgs(hook,['/bin/sh',HOOK])||!equalArgs(run,['run-parts',INIT])||
+    !serviceChain(owner,wrapper,service,hub))return reject('HOMEBREW_SERVICE_CHAIN_UNVERIFIED');
+  if(hasFd(wrapper.pid)||hasFd(service.pid)||hasFd(hub.pid))return reject('SERVICE_CHAIN_FD200_UNEXPECTED');
+  p.method='HOMEBREW_SERVICE';p.wrapper=wrapper;p.service=service;p.hub=hub;return p;
+}
+function validProof(p){return !!(p&&c.validBoot(p.boot)&&p.boot===c.bootId()&&typeof p.pid==='number'&&p.pid>1&&p.pid%1===0&&typeof p.start==='string'&&/^\d+$/.test(p.start)&&p.owner&&p.owner.pid===p.pid&&p.owner.start===p.start&&p.marker&&p.lock&&p.failsafe&&(p.method==='FD200'||p.method==='HOMEBREW_SERVICE'));}
+function ownerMatches(p,owner){
+  if(!sameProc(p.owner,owner))return false;
+  if(p.method==='FD200')return !exists(HBLOCK)||ownsLock(p.pid);
+  var w=p.wrapper&&proc(p.wrapper.pid),s=p.service&&proc(p.service.pid),h=p.hub&&proc(p.hub.pid);
+  return sameProc(p.wrapper,w)&&sameProc(p.service,s)&&sameProc(p.hub,h)&&serviceChain(owner,w,s,h)&&
+    !hasFd(owner.pid)&&!hasFd(w.pid)&&!hasFd(s.pid)&&!hasFd(h.pid);
+}
+function initialProof(p){
+  return validProof(p)&&sameMarker(p.marker,marker(MARK))&&sameMarker(p.lock,marker(HBLOCK))&&sameMarker(p.failsafe,marker(FAIL))&&
+    ownerMatches(p,proc(p.pid))&&!hasFd(process.pid);
+}
 function lifecycle(p){
   var r={hard:[],wait:[]};
-  if(!validProof(p)||!exists(MARK)){r.hard.push('HOME_BREW_BOOT_PROOF_INVALID');return r;}
+  if(!validProof(p)||!sameMarker(p.marker,marker(MARK))){r.hard.push('HOME_BREW_BOOT_PROOF_INVALID');return r;}
+  if(!absent(HBLOCK)&&!sameMarker(p.lock,marker(HBLOCK))){r.hard.push('HOME_BREW_STARTUP_LOCK_CHANGED');return r;}
+  if(!absent(FAIL)&&(!sameMarker(p.failsafe,marker(FAIL))||p.clearSeen)){r.hard.push('HOME_BREW_FAILSAFE_CHANGED');return r;}
+  if(absent(FAIL))p.clearSeen=true;
   var owner=proc(p.pid);
   if(owner){
-    if(owner.start!==p.start||!startupArg(owner)){r.hard.push('HOME_BREW_STARTUP_PID_CHANGED');return r;}
-    if(exists(HBLOCK)&&!ownsLock(p.pid)){r.hard.push('HOME_BREW_STARTUP_LOCK_CHANGED');return r;}
+    if(!sameProc(p.owner,owner)){r.hard.push('HOME_BREW_STARTUP_PID_CHANGED');return r;}
+    if(!ownerMatches(p,owner)){r.hard.push('HOME_BREW_STARTUP_PROVENANCE_CHANGED');return r;}
     r.wait.push('HOME_BREW_STARTUP_IN_PROGRESS');return r;
   }
-  // A missing/unreadable cmdline is not evidence of exit. Wait for /proc to disappear.
-  if(exists('/proc/'+p.pid)){r.wait.push('HOME_BREW_STARTUP_EXIT_UNVERIFIED');return r;}
-  if(exists(FAIL)){r.hard.push('HOME_BREW_FAILSAFE_PERSISTENT');return r;}
-  if(exists(HBLOCK)){r.hard.push('HOME_BREW_STARTUP_LOCK_REMAINS');return r;}
+  if(!absent('/proc/'+p.pid)){r.wait.push('HOME_BREW_STARTUP_EXIT_UNVERIFIED');return r;}
+  if(!absent(FAIL)){r.hard.push('HOME_BREW_FAILSAFE_PERSISTENT');return r;}
+  if(!absent(HBLOCK)){r.hard.push('HOME_BREW_STARTUP_LOCK_REMAINS');return r;}
   return r;
 }
 function captureAndLaunch(){
   if(process.getuid()!==0)return finish(1);
   if(!exists(P)&&!exists(J))return finish(0);
   var p=capture(process.pid),fd,worker;
-  if(!p){log('normal Homebrew hook ancestry unverified; no activation');try{disarm();}catch(e){log(e.message);}return finish(1);}
+  if(!p){log('normal Homebrew hook ancestry unverified: '+captureError+'; no activation');try{disarm();}catch(e){log(e.message);}return finish(1);}
   var proofFd,owned=false;
   function discard(){if(owned){try{fs.unlinkSync(T);}catch(e){}owned=false;}}
   try{
@@ -153,7 +191,7 @@ function main(){
     if(process.argv[2]==='boot'&&fs.readFileSync(T,'utf8')===process.argv[3]){proof=JSON.parse(process.argv[3]);fs.unlinkSync(T);}
   }catch(e){proof=null;}
   if(!initialProof(proof)){log('normal Homebrew boot proof rejected; no activation/recovery write');try{disarm();}catch(e){log(e.message);}return finish(1);}
-  log('normal Homebrew startup verified; pid='+proof.pid+' start='+proof.start+' boot='+proof.boot);
+  log('normal Homebrew startup verified; method='+proof.method+' pid='+proof.pid+' start='+proof.start+' boot='+proof.boot);
   log('adaptive readiness started (90s limit)');
   var recoveringBoot=plan==='recover-disarm';
   var settled=false,timeout=setTimeout(function(){settle(new Error('adaptive readiness hard deadline (90s)'));},90000);

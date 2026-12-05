@@ -1,3 +1,7 @@
+# v1.8.8 — Adaptive Boot Provenance (ứng viên)
+
+[Xem ghi chú](RELEASE_NOTES_v1.8.8.md). Chưa nghiệm thu TV.
+
 # v1.8.7 — Homebrew Boot Synchronization (ứng viên)
 
 [Xem ghi chú](RELEASE_NOTES_v1.8.7.md). Chưa nghiệm thu TV.

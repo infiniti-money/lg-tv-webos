@@ -1,0 +1,206 @@
+{
+  "timestamp": "2026-12-05T16:18:42.365Z",
+  "nodeVersion": "v0.12.2",
+  "bootId": "27fa0fd4-87e1-4c1b-91ca-cccfb66ae1a6",
+  "uptime": "33.13 68.69\n",
+  "selfPid": 3500,
+  "marker": {
+    "dev": 15,
+    "ino": 22775,
+    "uid": 0,
+    "mode": 33188,
+    "mtime": "2026-12-05T16:18:39.830Z"
+  },
+  "failsafe": {
+    "dev": 45875,
+    "ino": 1561,
+    "uid": 0,
+    "mode": 33188,
+    "mtime": "2026-12-05T16:18:39.830Z"
+  },
+  "startupLock": {
+    "dev": 15,
+    "ino": 22772,
+    "uid": 0,
+    "mode": 33188,
+    "mtime": "2026-12-05T16:18:39.810Z"
+  },
+  "ancestry": [
+    {
+      "pid": 3500,
+      "ppid": 3498,
+      "state": "R",
+      "start": "3273",
+      "comm": "node",
+      "exe": "/usr/bin/node",
+      "cmdline": [
+        "/usr/bin/node",
+        "/home/root/infiniti-ancestry-backup-v187/boot-ancestry.js"
+      ],
+      "cmdlineReadable": true,
+      "fd200": {
+        "error": "ENOENT",
+        "linkError": "ENOENT",
+        "fdinfo": null
+      },
+      "lockMatch": false,
+      "hookExact": false,
+      "runPartsMatch": false,
+      "initDirExact": false
+    },
+    {
+      "pid": 3498,
+      "ppid": 3497,
+      "state": "S",
+      "start": "3272",
+      "comm": "infiniti-config",
+      "exe": "/bin/busybox.nosuid",
+      "cmdline": [
+        "/bin/sh",
+        "/var/lib/webosbrew/init.d/infiniti-configd-supervisor"
+      ],
+      "cmdlineReadable": true,
+      "fd200": {
+        "error": "ENOENT",
+        "linkError": "ENOENT",
+        "fdinfo": null
+      },
+      "lockMatch": false,
+      "hookExact": true,
+      "runPartsMatch": false,
+      "initDirExact": false
+    },
+    {
+      "pid": 3497,
+      "ppid": 3430,
+      "state": "S",
+      "start": "3272",
+      "comm": "run-parts",
+      "exe": "/bin/busybox.nosuid",
+      "cmdline": [
+        "run-parts",
+        "/var/lib/webosbrew/init.d"
+      ],
+      "cmdlineReadable": true,
+      "fd200": {
+        "error": "ENOENT",
+        "linkError": "ENOENT",
+        "fdinfo": null
+      },
+      "lockMatch": false,
+      "hookExact": false,
+      "runPartsMatch": true,
+      "initDirExact": true
+    },
+    {
+      "pid": 3430,
+      "ppid": 3429,
+      "state": "S",
+      "start": "3058",
+      "comm": "startup.sh",
+      "exe": "/bin/busybox.nosuid",
+      "cmdline": [
+        "/bin/bash",
+        "/var/lib/webosbrew/startup.sh"
+      ],
+      "cmdlineReadable": true,
+      "fd200": {
+        "error": "ENOENT",
+        "linkError": "ENOENT",
+        "fdinfo": null
+      },
+      "lockMatch": false,
+      "hookExact": false,
+      "runPartsMatch": false,
+      "initDirExact": false
+    },
+    {
+      "pid": 3429,
+      "ppid": 3029,
+      "state": "S",
+      "start": "3057",
+      "comm": "sh",
+      "exe": "/bin/busybox.nosuid",
+      "cmdline": [
+        "/bin/sh",
+        "-c",
+        "/var/lib/webosbrew/startup.sh"
+      ],
+      "cmdlineReadable": true,
+      "fd200": {
+        "error": "ENOENT",
+        "linkError": "ENOENT",
+        "fdinfo": null
+      },
+      "lockMatch": false,
+      "hookExact": false,
+      "runPartsMatch": false,
+      "initDirExact": false
+    },
+    {
+      "pid": 3029,
+      "ppid": 1153,
+      "state": "S",
+      "start": "2709",
+      "comm": "org.webosbrew.h",
+      "exe": "/usr/bin/node",
+      "cmdline": [
+        "org.webosbrew.hbchannel.service"
+      ],
+      "cmdlineReadable": true,
+      "fd200": {
+        "error": "ENOENT",
+        "linkError": "ENOENT",
+        "fdinfo": null
+      },
+      "lockMatch": false,
+      "hookExact": false,
+      "runPartsMatch": false,
+      "initDirExact": false
+    },
+    {
+      "pid": 1153,
+      "ppid": 1,
+      "state": "S",
+      "start": "159",
+      "comm": "ls-hubd",
+      "exe": "/usr/sbin/ls-hubd",
+      "cmdline": [
+        "/usr/sbin/ls-hubd",
+        "--conf",
+        "/etc/luna-service2/ls-hubd.conf"
+      ],
+      "cmdlineReadable": true,
+      "fd200": {
+        "error": "ENOENT",
+        "linkError": "ENOENT",
+        "fdinfo": null
+      },
+      "lockMatch": false,
+      "hookExact": false,
+      "runPartsMatch": false,
+      "initDirExact": false
+    },
+    {
+      "pid": 1,
+      "ppid": 0,
+      "state": "S",
+      "start": "0",
+      "comm": "init",
+      "exe": "/old_root/sbin/init.upstart",
+      "cmdline": [
+        "/sbin/init"
+      ],
+      "cmdlineReadable": true,
+      "fd200": {
+        "error": "ENOENT",
+        "linkError": "ENOENT",
+        "fdinfo": null
+      },
+      "lockMatch": false,
+      "hookExact": false,
+      "runPartsMatch": false,
+      "initDirExact": false
+    }
+  ]
+}

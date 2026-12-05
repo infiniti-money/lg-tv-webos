@@ -9,6 +9,7 @@ function fixture(o){
  dirs[D]=dirs[J]=true;files[J+'/journal.json']=JSON.stringify(o.journal||{original:false,pid:123,start:'9',boot:A});
  files[J+'/active']='yes';files[D+'/legacy-v8-session']='yes';
  if(o.lock)dirs[J+'/recover-lock']=true;
+ if(o.mutex)dirs['/tmp/infiniti-configd-recovery.lock']=true;
  function err(code){var e=Error(code);e.code=code;throw e;}
  var fake={
    existsSync:function(k){return !!dirs[k]||Object.prototype.hasOwnProperty.call(files,k);},
@@ -32,4 +33,5 @@ r=fixture({fail:true});assert.strictEqual(r.writes.length,3);assert.strictEqual(
 r=fixture({mismatch:true});assert.strictEqual(r.writes.length,3);assert.strictEqual(r.journal,true);
 r=fixture({journal:{original:true,pid:123,start:'9'}});assert.strictEqual(r.writes.length,0);assert.strictEqual(r.journal,true);
 r=fixture({boot:A,lock:true});assert.strictEqual(r.writes.length,0);assert.strictEqual(r.journal,true);
+r=fixture({mutex:true,lock:true});assert.strictEqual(r.writes.length,0);assert.strictEqual(r.journal,true);
 console.log('Actual recover() fault fixtures: power loss/new boot, reused PID, live guardian, stale lock, Configd failure and invalid journal.');

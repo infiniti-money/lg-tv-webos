@@ -10,6 +10,7 @@ Mỗi phiên bản mới phải có mục trong CHANGELOG.md, tệp RELEASE_NOTE
 
 | Phiên bản | Ngày UTC | Loại | Thay đổi | Ghi chú |
 |---|---|---|---|---|
+| v1.8.2 | — | Ứng viên khảo sát | Đánh giá tuyến HOME và đo bốn tình huống | [Chi tiết](RELEASE_NOTES_v1.8.2.md) |
 | v1.8.1 | — | Ứng viên, chưa phát hành | QML/KeyFilters discovery, scratch bind test, nghiên cứu upstream | [Chi tiết](RELEASE_NOTES_v1.8.1.md) |
 | [v1.8.0](https://github.com/infiniti-money/lg-tv-webos/releases/tag/v1.8.0) | — | Prerelease, chưa nghiệm thu TV | Runtime isolation, sáu đối chứng, báo cáo loader kể cả khi lỗi | [Chi tiết](RELEASE_NOTES_v1.8.0.md) |
 | [v1.7.9](https://github.com/infiniti-money/lg-tv-webos/releases/tag/v1.7.9) | 2026-11-27 | Prerelease | Preloaded GLib/C++, constructor interposition, IFUNC và readelf Windows | [Chi tiết](RELEASE_NOTES_v1.7.9.md) |

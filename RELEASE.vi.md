@@ -1,3 +1,7 @@
+# v1.8.2 — Zero Flash Launcher (ứng viên khảo sát)
+
+[Xem ghi chú](RELEASE_NOTES_v1.8.2.md) và [quy trình](docs/zero-flash.vi.md). Chưa kích hoạt thay thế HOME, chưa xác nhận hết nháy.
+
 # v1.8.1 — Mount & Legacy Home Discovery (ứng viên)
 
 [Xem ghi chú](RELEASE_NOTES_v1.8.1.md) và [nghiên cứu](docs/mount-legacy-research.vi.md). Chưa nghiệm thu trên TV; không mount Home thật.

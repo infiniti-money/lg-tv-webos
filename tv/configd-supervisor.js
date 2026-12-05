@@ -1,0 +1,64 @@
+#!/usr/bin/env node
+/* Independent Homebrew boot supervisor. One activation per boot; fail closed. */
+'use strict';
+var fs=require('fs'),cp=require('child_process'),c=require('./configd-home.js'),policy=require('./permanent-policy.js');
+var D='/home/root/lg-tv-vibehack',J=D+'/configd-home-transaction',P=D+'/configd-permanent-enabled',L='/tmp/infiniti-configd-supervisor.lock';
+var helper=D+'/configd-home.js',child=null,timer=null,killTimer=null,stopping=false,locked=false;
+function exists(p){return fs.existsSync(p);}
+function log(s){console.log(new Date().toISOString()+' Supervisor: '+s);}
+function disarm(){try{fs.unlinkSync(P);}catch(e){if(e.code!=='ENOENT')throw e;}var fd=fs.openSync(D,'r');try{fs.fsyncSync(fd);}finally{fs.closeSync(fd);}}
+function finish(code){clearInterval(timer);clearTimeout(killTimer);if(locked){try{fs.rmdirSync(L);}catch(e){log(e.message);code=1;}locked=false;}process.exitCode=code;}
+function readReady(cb){var deadline=process.uptime()+90;function attempt(){c.read(function(e,v){if(!e)return cb(null,v);if(process.uptime()>=deadline)return cb(e);setTimeout(attempt,1000);});}attempt();}
+function recoverThenExit(){
+  clearInterval(timer);clearTimeout(killTimer);
+  try{disarm();}catch(e){log('disarm failed: '+e);return finish(1);}
+  // Let a previously submitted Luna request settle before the recovery write.
+  setTimeout(function(){
+    if(!exists(J))return readReady(function(e,v){log(!e&&v===false?'baseline false; disarmed':'baseline unknown/true; manual recovery required');finish(!e&&v===false?0:1);});
+    readReady(function(e){
+      if(e){log('Configd unavailable; journal retained');return finish(1);}
+      var p=cp.spawn('/usr/bin/node',[helper,'recover'],{stdio:'inherit'});
+      p.on('error',function(x){log(x.message);finish(1);});
+      p.on('exit',function(code){c.read(function(err,v){var ok=code===0&&!err&&v===false&&!exists(J);log(ok?'rollback verified; disarmed':'recovery incomplete; journal retained if present');finish(ok?0:1);});});
+    });
+  },4000);
+}
+function stop(reason){
+  if(stopping)return;stopping=true;log('stop: '+reason);
+  try{disarm();}catch(e){log(e.message);}
+  if(!child)return;
+  try{child.kill('SIGTERM');}catch(e){log(e.message);}
+  killTimer=setTimeout(function(){if(child){log('guardian unresponsive; kill owned child only');try{child.kill('SIGKILL');}catch(e){log(e.message);}}},15000);
+}
+function activate(){
+  if(stopping||!exists(P))return finish(0);
+  var started=process.uptime(),fd;
+  try{
+    fd=fs.openSync(D+'/configd-home-trial-'+process.pid+'.log','w',384);
+    child=cp.spawn('/usr/bin/node',[helper,'guardian',String(process.pid),c.identity(process.pid),'permanent'],{stdio:['ignore',fd,fd]});
+  }catch(e){log(e.message);return recoverThenExit();}finally{if(typeof fd==='number')fs.closeSync(fd);}
+  child.on('error',function(e){log(e.message);child=null;recoverThenExit();});
+  child.on('exit',function(code,signal){log('guardian exited '+code+' '+signal);child=null;recoverThenExit();});
+  timer=setInterval(function(){
+    var pulse=false,age=0;try{age=Date.now()-fs.statSync(J+'/guardian-pulse').mtime.getTime();pulse=true;}catch(e){}
+    if(policy.watchdog(age,(process.uptime()-started)*1000,pulse,false,exists(P))==='stop')stop('guardian heartbeat or enable flag lost');
+  },1000);
+}
+function main(){
+  if(process.getuid()!==0)return finish(1);
+  try{fs.mkdirSync(L,448);locked=true;}catch(e){log('supervisor lock exists; no duplicate activation');return finish(1);}
+  process.on('SIGTERM',function(){stop('SIGTERM');});process.on('SIGINT',function(){stop('SIGINT');});
+  var present=exists(J),j=null,valid=false;
+  if(present){try{j=JSON.parse(fs.readFileSync(J+'/journal.json','utf8'));valid=c.valid(j);}catch(e){}}
+  var plan=policy.bootPlan(present,valid,j&&c.sameBoot(j),j&&c.live(j.pid,j.start),exists(P));
+  log('boot plan: '+plan);
+  if(plan==='busy')return finish(1);
+  if(plan==='blocked'){try{disarm();}catch(e){log(e.message);}return finish(1);}
+  if(plan==='recover-disarm')return recoverThenExit();
+  if(plan==='idle')return finish(0);
+  readReady(function(e,v){
+    if(e||v!==false||stopping||!exists(P)){log('baseline unavailable/true or canceled; no activation');try{disarm();}catch(x){log(x.message);}return finish(1);}
+    activate();
+  });
+}
+if(require.main===module)main();

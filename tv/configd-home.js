@@ -1,8 +1,9 @@
 #!/usr/bin/env node
-/* Experimental bounded Configd lease. Node 0.12 / ES5. No boot hook. */
+/* Bounded trial and opt-in supervised permanent lease. Node 0.12 / ES5. */
 'use strict';
 var fs=require('fs'),cp=require('child_process'),luna=require('./legacy-luna.js').luna;
 var D='/home/root/lg-tv-vibehack', J=D+'/configd-home-transaction', K='com.webos.surfacemanager.disableHome';
+var P=D+'/configd-permanent-enabled', policy=require('./permanent-policy.js');
 var LOG, ACTIVE=J+'/active', U='luna://com.webos.service.config/';
 function exists(p){return fs.existsSync(p);}
 function read(cb){luna(U+'getConfigs',{configNames:[K]},function(e,r){
@@ -14,21 +15,27 @@ function read(cb){luna(U+'getConfigs',{configNames:[K]},function(e,r){
 function write(v,cb){var c={};c[K]=v;luna(U+'setConfigs',{configs:c,volatile:true},function(e){if(e)return cb(e);read(function(e2,actual){cb(e2||(actual!==v?new Error('Configd readback mismatch'):null));});},null,3000);}
 function identity(pid){try{var s=fs.readFileSync('/proc/'+pid+'/stat','utf8');var a=s.slice(s.lastIndexOf(')')+2).split(' ');return a[0]==='Z'?'':a[19];}catch(e){return '';}}
 function live(pid,start){return !!start&&identity(pid)===start;}
+function bootId(){try{return fs.readFileSync('/proc/sys/kernel/random/boot_id','utf8').trim();}catch(e){return '';}}
+function sameBoot(j){return !j.boot||j.boot===bootId();}
 function save(p,s){var fd=fs.openSync(p,'wx',384);try{fs.writeSync(fd,s);fs.fsyncSync(fd);}finally{fs.closeSync(fd);}}
 function syncDir(p){var fd=fs.openSync(p,'r');try{fs.fsyncSync(fd);}finally{fs.closeSync(fd);}}
 function remove(p){try{fs.unlinkSync(p);}catch(e){if(e.code!=='ENOENT')throw e;}}
-function clean(){['active','stop','heartbeat','journal.json'].forEach(function(p){remove(J+'/'+p);});fs.rmdirSync(J);syncDir(D);}
+function clean(){['active','stop','heartbeat','guardian-pulse','journal.json'].forEach(function(p){remove(J+'/'+p);});fs.rmdirSync(J);syncDir(D);}
 function journal(){return JSON.parse(fs.readFileSync(J+'/journal.json','utf8'));}
 function valid(j){return !!(j&&j.original===false&&typeof j.pid==='number'&&j.pid>1&&j.pid%1===0&&typeof j.start==='string'&&/^[0-9]+$/.test(j.start));}
 function restore(cb,n){n=n||0;write(false,function(e){if(e&&n<2)return setTimeout(function(){restore(cb,n+1);},1000);cb(e);});}
 function report(e){console.error(String(e));process.exitCode=1;}
-function blocked(){return ['session','armed','trial','enabled'].some(function(k){return exists(D+'/legacy-v8-'+k);})||exists('/tmp/infiniti-legacy-v8-lock')||exists(D+'/home-enabled')||exists('/var/lib/webosbrew/init.d/97-homekey')||exists('/var/luna/preferences/webosbrew_failsafe')||exists('/tmp/inputhook')||exists('/var/lib/webosbrew/init.d/inputhook')||!exists(D+'/legacy-v8-ribbon')||!exists(D+'/legacy-v8-fast');}
+function blocked(){return exists('/tmp/infiniti-update-lock')||exists(D+'/auto-update-enabled')|| ['session','armed','trial','enabled'].some(function(k){return exists(D+'/legacy-v8-'+k);})||exists('/tmp/infiniti-legacy-v8-lock')||exists(D+'/home-enabled')||exists('/var/lib/webosbrew/init.d/97-homekey')||exists('/var/luna/preferences/webosbrew_failsafe')||exists('/tmp/inputhook')||exists('/var/lib/webosbrew/init.d/inputhook')||!exists(D+'/legacy-v8-ribbon')||!exists(D+'/legacy-v8-fast');}
 function recover(){
   if(!exists(J)){console.log('No owned Configd transaction; read status separately');return;}
   var j;try{j=journal();if(!valid(j))throw Error('invalid journal');}catch(e){return report('Inspect journal; no blind write: '+e);}
-  if(live(j.pid,j.start)){try{if(!exists(J+'/stop'))save(J+'/stop','stop');}catch(e){return report(e);}return report('Guardian stopping; retry recovery after rollback completes');}
+  if(sameBoot(j)&&live(j.pid,j.start)){try{if(!exists(J+'/stop'))save(J+'/stop','stop');}catch(e){return report(e);}return report('Guardian stopping; retry recovery after rollback completes');}
   // Serialize manual recoveries; stale recovery lock needs manual inspection.
-  try{fs.mkdirSync(J+'/recover-lock',448);remove(ACTIVE);}catch(e){return report(e);}
+  try{
+    // Only discard an empty old lock when its journal proves a different boot.
+    if(j.boot && bootId() && j.boot!==bootId() && exists(J+'/recover-lock'))fs.rmdirSync(J+'/recover-lock');
+    fs.mkdirSync(J+'/recover-lock',448);remove(ACTIVE);
+  }catch(e){return report(e);}
   restore(function(e){
     function finish(n){
       try{
@@ -44,7 +51,7 @@ function recover(){
   });
 }
 function heartbeatFresh(){try{var age=Date.now()-fs.statSync(J+'/heartbeat').mtime.getTime();return age>=0&&age<4000;}catch(e){return false;}}
-function guardian(parent,start){
+function guardian(parent,start,permanent){
   LOG=D+'/configd-home-trial-'+parent+'.log';
   var watcher=null,stopping=false,busy=false,timer=null,deadline=process.uptime()+180,offset=0,tail='',ready=false,opened=false,owned=false,active=false,started=process.uptime();
   function log(s){console.log('Configd: '+s);}
@@ -69,32 +76,35 @@ function guardian(parent,start){
     if(owned)restore(done);else done(null);
   }
   function tick(){
-    if(stopping||busy)return;
-    if(process.uptime()>=deadline)return stop('lease expired (180s)');
-    if(!live(parent,start))return stop('SSH parent lost');
+    if(stopping)return;
+    if(permanent&&owned){try{fs.writeFileSync(J+'/guardian-pulse','alive');}catch(x){return stop('guardian pulse failed');}}
+    if(busy)return;
+    if(!permanent&&process.uptime()>=deadline)return stop('lease expired (180s)');
+    if(permanent&&!exists(P))return stop('permanent mode disabled');
+    if(!live(parent,start))return stop(permanent?'supervisor lost':'SSH parent lost');
     if(exists(J+'/stop'))return stop('manual recovery requested');
     if(exists('/var/luna/preferences/webosbrew_failsafe')||exists('/tmp/inputhook')||exists('/var/lib/webosbrew/init.d/inputhook'))return stop('Home hook conflict');
     // The observer log is local, freshly truncated, and bounded per read.
     try{var fd=fs.openSync(LOG,'r'),buf=new Buffer(8192),n;try{n=fs.readSync(fd,buf,0,buf.length,offset);}finally{fs.closeSync(fd);}offset+=n;var lines=(tail+buf.slice(0,n).toString()).split('\n');tail=lines.pop().slice(-4096);lines.forEach(function(line){if(/READY: press Home 773/.test(line))ready=true;if(/input: \/dev\/input\/event[0-9]+/.test(line))opened=true;});}catch(e){return stop('log unavailable: '+e);}
     if(!active){
-      if(process.uptime()-started>20)return stop('observer readiness timeout');
+      if(process.uptime()-started>(permanent?125:20))return stop('observer readiness timeout');
       if(!ready||!opened||!heartbeatFresh()||!exists('/tmp/infiniti-legacy-v8-lock/pid'))return;
       busy=true;write(true,function(e){busy=false;if(stopping)return finish();
         if(e)return stop('activation failed: '+e);
-        try{save(ACTIVE,'verified readback');syncDir(J);active=true;log('disableHome=true; lease active (max 180s)');}catch(x){stop(x);}
+        try{save(ACTIVE,'verified readback');syncDir(J);active=true;log(permanent?'disableHome=true; permanent lease active':'disableHome=true; lease active (max 180s)');}catch(x){stop(x);}
       });return;
     }
     if(!heartbeatFresh()||!exists(D+'/legacy-v8-session')||!exists('/tmp/infiniti-legacy-v8-lock/pid'))return stop('observer lost');
     busy=true;read(function(e,v){busy=false;if(stopping)return finish();if(e||v!==true)stop('Configd readback lost');});
   }
   process.on('SIGTERM',function(){stop('SIGTERM');});process.on('SIGINT',function(){stop('SIGINT');});process.on('SIGHUP',function(){stop('SIGHUP');});
-  if(blocked()||!live(parent,start))return report('Stop existing Home modes; select ribbon-on and fast-on first');
+  if(blocked()||!live(parent,start)||(permanent&&(!exists(P)||!bootId())))return report('Stop existing Home modes; select ribbon-on and fast-on first');
   read(function(e,v){
     if(stopping)return;
-    if(blocked()||!live(parent,start))return report('Home mode changed during preflight');
+    if(blocked()||!live(parent,start)||(permanent&&!exists(P)))return report('Home mode changed during preflight');
     if(e||v!==false)return report(e||'Baseline must be false; restore manual trial first');
-    try{fs.mkdirSync(J,448);save(J+'/journal.json',JSON.stringify({original:false,pid:process.pid,start:identity(process.pid)}));syncDir(J);syncDir(D);owned=true;}catch(x){return report('Cannot create durable journal: '+x);}
-    try{var env={};Object.keys(process.env).forEach(function(k){env[k]=process.env[k];});env.INFINITI_CONFIGD_GUARDIAN='1';
+    try{fs.mkdirSync(J,448);save(J+'/journal.json',JSON.stringify({original:false,pid:process.pid,start:identity(process.pid),boot:bootId(),permanent:!!permanent}));syncDir(J);syncDir(D);owned=true;}catch(x){return report('Cannot create durable journal: '+x);}
+    try{var env={};Object.keys(process.env).forEach(function(k){env[k]=process.env[k];});env.INFINITI_CONFIGD_GUARDIAN='1';if(permanent)env.INFINITI_CONFIGD_PERMANENT='1';
       watcher=cp.spawn('/bin/sh',[D+'/legacy-home.sh','watch'],{stdio:'inherit',env:env});
       watcher.on('error',function(e){stop(e);});watcher.on('exit',function(){stop('observer exited');});
       timer=setInterval(tick,500);tick();
@@ -102,7 +112,7 @@ function guardian(parent,start){
   });
 }
 function trial(){
-  if(exists(J)||blocked())return report('Existing transaction or Home mode; recover/disable first');
+  if(exists(P)||exists(J)||blocked())return report('Existing transaction or Home mode; recover/disable first');
   LOG=D+'/configd-home-trial-'+process.pid+'.log';
   var fd=fs.openSync(LOG,'w',384),p;
   try{p=cp.spawn('/usr/bin/node',[__filename,'guardian',String(process.pid),identity(process.pid)],{detached:true,stdio:['ignore',fd,fd]});}finally{fs.closeSync(fd);}
@@ -117,11 +127,11 @@ function trial(){
 function main(){
   if(process.getuid()!==0)return report('Root required');
   var a=process.argv[2];
-  if(a==='status')return read(function(e,v){if(e)return report(e);console.log(JSON.stringify({disableHome:v,journal:exists(J),active:exists(ACTIVE)}));});
-  if(a==='recover')return recover();
+  if(a==='status')return read(function(e,v){if(e)return report(e);console.log(JSON.stringify({disableHome:v,journal:exists(J),active:exists(ACTIVE),permanent:exists(P)}));});
+  if(a==='recover'){try{remove(P);syncDir(D);}catch(e){return report(e);}return recover();}
   if(a==='trial')return trial();
-  if(a==='guardian'&&/^[0-9]+$/.test(process.argv[3]||''))return guardian(Number(process.argv[3]),process.argv[4]);
+  if(a==='guardian'&&/^[0-9]+$/.test(process.argv[3]||''))return guardian(Number(process.argv[3]),process.argv[4],process.argv[5]==='permanent');
   report('Usage: configd-home.js status|trial|recover');
 }
 if(require.main===module)main();
-module.exports={valid:valid};
+module.exports={valid:valid,read:read,bootId:bootId,identity:identity,live:live,sameBoot:sameBoot};

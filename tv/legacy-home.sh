@@ -4,6 +4,8 @@ set -eu
 D=/home/root/lg-tv-vibehack
 I=/var/lib/webosbrew/init.d/infiniti-legacy-v8
 PROOF=/tmp/infiniti-legacy-v8-trial-ok
+P="$D/configd-permanent-enabled"
+PI=/var/lib/webosbrew/init.d/infiniti-configd-supervisor
 [ "$(id -u)" = 0 ] || { echo "Root required" >&2; exit 1; }
 no_input_hook() {
   [ ! -e /tmp/inputhook ] && [ ! -e /var/lib/webosbrew/init.d/inputhook ] || return 1
@@ -23,6 +25,35 @@ check() {
   command -v /usr/bin/node >/dev/null
 }
 case "${1:-status}" in
+  permanent-arm)
+    check
+    no_input_hook || { echo 'Input Hook conflict'; exit 1; }
+    [ ! -e "$D/configd-home-transaction" ] && [ ! -e /tmp/infiniti-configd-supervisor.lock ] && [ ! -e /tmp/infiniti-legacy-v8-lock ] && [ ! -e /tmp/infiniti-update-lock ] && [ ! -e "$D/auto-update-enabled" ] || { echo 'Stop active modes/update; recover first'; exit 1; }
+    for f in session armed trial enabled; do [ ! -e "$D/legacy-v8-$f" ] || { echo 'Disable legacy boot/watch first'; exit 1; }; done
+    [ -f "$D/legacy-v8-ribbon" ] && [ -f "$D/legacy-v8-fast" ] && [ -f "$D/configd-supervisor.js" ] || { echo 'Select ribbon-on and fast-on; install v1.8.5 tools'; exit 1; }
+    /usr/bin/node -e "require('$D/configd-home.js').read(function(e,v){if(e||v!==false)process.exit(1);})"
+    [ ! -e "$PI" ] || grep -qx '# Infiniti Configd supervisor hook' "$PI" || { echo 'Unknown hook; refusing overwrite'; exit 1; }
+    umask 077
+    cat > "$PI.new" <<'HOOK'
+#!/bin/sh
+# Infiniti Configd supervisor hook
+D=/home/root/lg-tv-vibehack
+[ -f "$D/configd-permanent-enabled" ] || [ -d "$D/configd-home-transaction" ] || exit 0
+nohup /usr/bin/node "$D/configd-supervisor.js" >> /tmp/infiniti-configd-supervisor.log 2>&1 </dev/null &
+HOOK
+    chmod 700 "$PI.new"
+    mv "$PI.new" "$PI"
+    sync
+    touch "$P"
+    sync
+    echo 'Permanent Configd armed for NEXT boot only; experimental, recover-disarm on stale journal.'
+    ;;
+  permanent-off)
+    rm -f "$P"
+    sync
+    if [ -d "$D/configd-home-transaction" ]; then /usr/bin/node "$D/configd-home.js" recover || exit 1; fi
+    echo 'Permanent Configd disarmed; verify status before reboot.'
+    ;;
   configd-status|configd-trial|configd-recover)
     exec /usr/bin/node "$D/configd-home.js" "${1#configd-}"
     ;;
@@ -101,6 +132,7 @@ case "${1:-status}" in
     python -u "$D/legacy-home-v8.py" watch
     ;;
   arm)
+    [ ! -e "$P" ] || { echo 'Disarm permanent mode first'; exit 1; }
     [ ! -d "$D/configd-home-transaction" ] || { echo 'Recover Configd before boot trial'; exit 1; }
     check
     if [ -f "$D/legacy-v8-ribbon" ]; then no_input_hook || { echo "Input Hook conflict; clean reboot required"; exit 1; }; fi
@@ -159,6 +191,8 @@ HOOK
     rm -f "$D/legacy-v8-wake"
     ;;
   disable)
+    rm -f "$P"
+    sync
     if [ -d "$D/configd-home-transaction" ]; then
       /usr/bin/node "$D/configd-home.js" recover || exit 1
     fi
@@ -167,7 +201,8 @@ HOOK
     if [ -f "$I" ] && grep -q '^# Infiniti Legacy V8 hook$' "$I"; then
       rm -f "$I"
     fi
+    if [ -f "$PI" ] && grep -qx '# Infiniti Configd supervisor hook' "$PI" && [ ! -d "$D/configd-home-transaction" ]; then rm -f "$PI"; fi
     echo "V8 disarmed; observer exits after current bounded operation. Native Home untouched."
     ;;
-  *) echo "Usage: $0 configd-status|configd-trial|configd-recover|status|lsm-probe|fast-on|fast-off|ribbon-probe|ribbon-on|ribbon-off|watch|arm|confirm|wake-on|wake-off|wallpaper-on|wallpaper-off|disable"; exit 2 ;;
+  *) echo "Usage: $0 permanent-arm|permanent-off|configd-status|configd-trial|configd-recover|status|lsm-probe|fast-on|fast-off|ribbon-probe|ribbon-on|ribbon-off|watch|arm|confirm|wake-on|wake-off|wallpaper-on|wallpaper-off|disable"; exit 2 ;;
 esac

@@ -1,3 +1,7 @@
+# v1.8.5 — Permanent Home Professional (ứng viên)
+
+[Xem ghi chú](RELEASE_NOTES_v1.8.5.md) và [bằng chứng](docs/permanent-home.vi.md). Chưa nghiệm thu chế độ permanent trên TV.
+
 # v1.8.4 — True Zero Flash Professional (ứng viên)
 
 [Xem ghi chú](RELEASE_NOTES_v1.8.4.md) và [bằng chứng](docs/configd-zero-flash.vi.md). Chưa nghiệm thu TV.

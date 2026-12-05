@@ -8,4 +8,5 @@ fs.readdirSync('tv').filter(function(p){return /\.js$/.test(p);}).forEach(functi
 require('../tv/legacy-luna.js');
 require('../tv/configd-home.js');
 require('./test-configd-home.js');
+require('./test-permanent-home.js');
 console.log('Actual Node 0.12.2 syntax and Configd/Resident fixtures passed');

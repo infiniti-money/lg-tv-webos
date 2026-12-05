@@ -26,6 +26,8 @@ for item in /tmp/lg-tv-vibehack.log /tmp/infiniti-homekey.log /tmp/infiniti-home
   fi
 done
 
+rm -f "$D/configd-permanent-enabled" || FAIL=1
+sync
 if [ -d "$D/configd-home-transaction" ]; then
   if ! /usr/bin/node "$D/configd-home.js" recover; then
     echo 'WARNING: Configd rollback not confirmed; retry after guardian stops' >&2
@@ -45,6 +47,10 @@ for item in "$D/legacy-v8-session" "$D/legacy-v8-armed" "$D/legacy-v8-trial" "$D
   fi
 done
 
+# Keep the recovery-only supervisor hook while a journal remains.
+if [ ! -d "$D/configd-home-transaction" ] && [ -f "$I/infiniti-configd-supervisor" ] && grep -qx '# Infiniti Configd supervisor hook' "$I/infiniti-configd-supervisor"; then
+  mv "$I/infiniti-configd-supervisor" "$R/" || FAIL=1
+fi
 # Invalidate stale trial proof after flags were removed.
 rm -f /tmp/infiniti-native-proof.json /tmp/infiniti-legacy-v8-trial-ok || FAIL=1
 

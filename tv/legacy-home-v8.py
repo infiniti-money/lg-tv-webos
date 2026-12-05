@@ -112,12 +112,14 @@ class HomeQueue(object):
         self.pid, self.kind, self.deadline = None, None, 0
         self.pending, self.due = False, 0
         self.last_press, self.pending_since, self.repeat = None, 0, False
+        self.hidden_at = None
         self.received, self.coalesced, self.started, self.completed = 0, 0, 0, 0
 
     def press(self, now):
         repeated = self.last_press is not None and 0 <= now - self.last_press <= 3.0
         self.last_press = now
         self.received += 1
+        self.hidden_at = None
         if self.pending:
             self.coalesced += 1
         else:
@@ -135,6 +137,8 @@ class HomeQueue(object):
         action = 'redirect-' + self.mode if kind == 'home' else ('wake-enabled' if kind == 'wake' else 'power')
         if kind == 'home' and self.repeat:
             action = 'redirect-repeat-' + self.mode
+        if kind == 'home' and self.mode == 'watch' and self.hidden_at is not None and 0 <= now - self.hidden_at <= 0.5 and os.path.isfile(os.path.join(DATA, 'configd-home-transaction', 'active')):
+            action = 'redirect-resident-watch'
         try:
             self.pid = self.spawn(action)
         except OSError as e:
@@ -145,6 +149,7 @@ class HomeQueue(object):
         if kind == 'home':
             self.pending = False
             self.repeat = False
+            self.hidden_at = None
             self.started += 1
             log('Home trigger; dispatched=%d' % self.started)
         elif kind == 'wake':
@@ -249,10 +254,14 @@ class RibbonLog(object):
         return events
 
 def ribbon_events(queue, events, now, fast=False):
-    # Hidden is diagnostic only; this firmware has not yet confirmed that event.
+    # A fresh hidden event is an experimental proof only during the bounded Configd lease.
     # Require a pending physical Home intent; no log-only launches or synthetic keys.
     for state, own in events:
         log('V9 ribbon %s; foreground_tan=%d' % (state, own))
+        if state == 'shown':
+            queue.hidden_at = None
+        elif state == 'hidden' and queue.pending and queue.last_press is not None and 0 <= now - queue.last_press <= 0.5:
+            queue.hidden_at = now
         if state == 'shown' and queue.pending and queue.last_press is not None and 0 <= now - queue.last_press <= 1.5:
             if own:
                 queue.repeat = True
@@ -277,6 +286,8 @@ def watch(mode):
     failures = 0
     refresh = 0
     previous_tick = time.time()
+    next_heartbeat = 0
+    heartbeat = os.path.join(DATA, 'configd-home-transaction', 'heartbeat')
     log('READY: press Home 773; mode=' + mode)
     if mode == 'enabled' and exists('wallpaper'):
         os.system('/usr/bin/node ' + DATA + '/wallpaper-server.js --legacy-managed >> /tmp/infiniti-wallpaper.log 2>&1 </dev/null &')
@@ -286,6 +297,15 @@ def watch(mode):
             if now - previous_tick > 15:
                 log('observer gap: %.1fs; power state must confirm wake' % (now-previous_tick))
             previous_tick = now
+            if mode == 'watch' and fds and now >= next_heartbeat:
+                next_heartbeat = now + 1
+                if os.path.isdir(os.path.dirname(heartbeat)):
+                    try:
+                        with open(heartbeat, 'a'):
+                            pass
+                        os.utime(heartbeat, None)
+                    except OSError:
+                        pass
             if now >= refresh:
                 refresh = now + 10
                 try:

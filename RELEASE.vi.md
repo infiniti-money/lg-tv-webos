@@ -1,3 +1,7 @@
+# v1.8.3 — Configd Zero Flash Professional (ứng viên)
+
+[Xem ghi chú](RELEASE_NOTES_v1.8.3.md) và [quy trình](docs/configd-zero-flash.vi.md). Chưa nghiệm thu TV.
+
 # v1.8.2 — Zero Flash Launcher (ứng viên khảo sát)
 
 [Xem ghi chú](RELEASE_NOTES_v1.8.2.md) và [quy trình](docs/zero-flash.vi.md). Chưa kích hoạt thay thế HOME, chưa xác nhận hết nháy.

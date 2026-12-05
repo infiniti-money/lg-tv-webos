@@ -203,9 +203,29 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      # Candidate publication requires explicit dispatch on main; no automatic tag or merge publish.
+      # One-time v1.8.4 publication authorized by the owner on 2026-12-05.
+      # Only main, only after all previous tests and artifact upload, never overwrite a tag.
+      - name: Authorize candidate publication
+        id: release_gate
+        if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish_release)) }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION=$(node -p "require('./app/appinfo.json').version")
+          if [ "$VERSION" != "1.8.4" ]; then
+            echo 'publish=false' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          EXISTING=$(git ls-remote --tags origin "refs/tags/v$VERSION")
+          if [ "$GITHUB_EVENT_NAME" = push ] && [ -n "$EXISTING" ]; then
+            echo 'Version tag already exists; skip automatic publication'
+            echo 'publish=false' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo 'publish=true' >> "$GITHUB_OUTPUT"
+
       - name: Create candidate version tag
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_release && github.ref == 'refs/heads/main' }}
+        if: ${{ steps.release_gate.outputs.publish == 'true' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -228,7 +248,7 @@ jobs:
           fi
 
       - name: Publish candidate release
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_release && github.ref == 'refs/heads/main' }}
+        if: ${{ steps.release_gate.outputs.publish == 'true' }}
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ env.RELEASE_TAG || github.ref_name }}

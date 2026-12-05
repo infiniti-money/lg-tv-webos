@@ -83,9 +83,12 @@ function main(){
   if(plan==='recover-disarm')return recoverThenExit();
   if(plan==='idle')return finish(0);
   log('adaptive readiness started (90s limit)');
-  policy.readiness(probeReadiness,process.uptime,setTimeout,function(e){
-    if(e||stopping||!exists(P)){log('no activation: '+(e?e.message:'canceled'));try{disarm();}catch(x){log(x.message);}return finish(1);}
+  var settled=false,timeout=setTimeout(function(){settle(new Error('adaptive readiness hard deadline (90s)'));},90000);
+  function settle(e){
+    if(settled)return;settled=true;clearTimeout(timeout);
+    if(e||stopping||!exists(P)){stopping=true;log('no activation: '+(e?e.message:'canceled'));try{disarm();}catch(x){log(x.message);}return finish(1);}
     activate();
-  },log,90);
+  }
+  policy.readiness(function(cb){if(settled)return;probeReadiness(function(p){if(!settled)cb(p);});},process.uptime,setTimeout,settle,log,90);
 }
 if(require.main===module)main();

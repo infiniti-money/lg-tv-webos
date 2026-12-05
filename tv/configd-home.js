@@ -58,6 +58,7 @@ function guardianCheck(parent,start,permanent,boot){
   if(!live(parent,start))p.hard.push('PARENT_IDENTITY_MISMATCH');
   if(permanent&&!parentProof(parent,start,boot))p.hard.push('SUPERVISOR_PARENT_OR_BOOT_MISMATCH');
   if(!identity(process.pid))p.hard.push('GUARDIAN_IDENTITY_MISSING');
+  if(permanent&&(!validBoot(bootId())||bootId()!==boot))p.hard.push('BOOT_ID_CHANGED');
   return p.hard.concat(p.wait);
 }
 function recover(){

@@ -10,3 +10,5 @@
 - configd-diagnose chỉ đọc và hiện lý do hiện tại; PERMANENT_NOT_ARMED là bình thường khi chưa arm. Không thay firmware, không tự bật.
 - Mốc 90s dành cho readiness supervisor, không gồm boot render/rollback; API có timeout riêng. Guardian giữ readiness 125s, watchdog và trial 180s như cũ. Sau stale journal, recovery-disarm; không tự tái kích hoạt. Không chứng nhận Power Loss active trên TV.
 - CI kiểm thử policy thời gian, hard conflict, reset streak, timeout và child PID/start/boot thật trên Linux Node 0.12.2. Chưa xác nhận v1.8.6 hoạt động trên TV.
+
+- Bổ sung deadline độc lập 90s trong supervisor, không kích hoạt nếu callback Luna đến muộn. Thử actual preflight/guardianCheck qua VM giả lập filesystem/proc: FAILSAFE, Input Hook, update lock, system log, sai PID/start/boot. Giữ CI cross-process thực tế.

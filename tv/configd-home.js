@@ -36,6 +36,9 @@ function recover(){
   function unlock(){try{fs.rmdirSync(mutex);}catch(e){report(e);}}
   // Serialize manual recoveries; stale same-boot lock needs manual inspection.
   try{
+    // Re-read journal while holding mutex; never act on stale pre-lock evidence.
+    var current=journal();if(JSON.stringify(current)!==JSON.stringify(j))throw Error('journal changed during recovery');
+    if(sameBoot(current)&&live(current.pid,current.start))throw Error('guardian still alive');
     // Only discard an empty old lock when its journal proves a different boot.
     if(j.boot && bootId() && j.boot!==bootId() && exists(J+'/recover-lock'))fs.rmdirSync(J+'/recover-lock');
     fs.mkdirSync(J+'/recover-lock',448);remove(ACTIVE);
@@ -45,10 +48,9 @@ function recover(){
       try{
         if(!e&&exists('/tmp/infiniti-legacy-v8-lock/pid')&&n<20)return setTimeout(function(){finish(n+1);},250);
         fs.rmdirSync(J+'/recover-lock');
-        unlock();
-        if(e)return report('ROLLBACK FAILED; journal retained: '+e);
-        if(exists('/tmp/infiniti-legacy-v8-lock/pid'))return report('Configd restored; observer lock remains; journal retained');
-        clean();console.log('ROLLBACK OK: disableHome=false');
+        if(e){unlock();return report('ROLLBACK FAILED; journal retained: '+e);}
+        if(exists('/tmp/infiniti-legacy-v8-lock/pid')){unlock();return report('Configd restored; observer lock remains; journal retained');}
+        clean();unlock();console.log('ROLLBACK OK: disableHome=false');
       }catch(x){unlock();report(x);}
     }
     try{remove(D+'/legacy-v8-session');}catch(x){e=e||x;}

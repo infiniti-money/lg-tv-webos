@@ -2,6 +2,7 @@
 /* Node 0.12 / ES5. Python on LG lacks json and fcntl. */
 'use strict';
 var fs = require('fs'), cp = require('child_process'), http = require('http'), crypto = require('crypto');
+var policy=require('./permanent-policy.js');
 var DATA = '/home/root/lg-tv-vibehack', APP = 'com.infinitimoney.tvhome';
 var M = 'luna://com.webos.applicationManager/';
 function luna(uri, payload, callback, binary, timeout) {
@@ -40,6 +41,7 @@ function ribbonConflict() {
 }
 function allowed(mode) {
   if(ribbonConflict()) return false;
+  if(mode==='watch'&&process.env.INFINITI_CONFIGD_PERMANENT==='1'&&!exists(DATA+'/configd-permanent-enabled'))return false;
   if (exists('/var/luna/preferences/webosbrew_failsafe') ||
       exists('/var/lib/webosbrew/init.d/97-homekey') || exists(DATA+'/home-enabled')) return false;
   if (!exists('/media/developer/apps/usr/palm/applications/'+APP) &&
@@ -52,6 +54,7 @@ function allowed(mode) {
 // and a meaningful application-manager foreground response twice in succession.
 function bootGuard(mode) {
   if(ribbonConflict()) return 'cancel';
+  if(mode==='watch'&&!exists(DATA+'/configd-permanent-enabled'))return 'cancel';
   if (exists('/var/lib/webosbrew/init.d/97-homekey') || exists(DATA+'/home-enabled')) return 'cancel';
   if (mode==='trial' && (!exists(DATA+'/legacy-v8-trial') || exists(DATA+'/legacy-v8-enabled'))) return 'cancel';
   if (mode==='enabled' && !exists(DATA+'/legacy-v8-enabled')) return 'cancel';
@@ -206,7 +209,7 @@ function resident(mode, probe, config, session, guard, callback, report) {
           report('Smart HOME: bounded close fallback ('+err.message+')');
           session(mode,true,callback);
         });
-      },{deadline:2500,launchTimeout:1200,resident:r.appId===APP});
+      },{deadline:policy.residentDeadline(r.appId),launchTimeout:1200,resident:r.appId===APP});
     });
   });
 }
@@ -239,7 +242,8 @@ function syncCatalog(mode) {
 }
 function fail(e){console.error(String(e));process.exitCode=1;}
 function run(action) {
-  if(/^boot-(trial|enabled)$/.test(action)){
+  if(/^boot-(trial|enabled|watch)$/.test(action)){
+    if(action==='boot-watch' && (!exists(DATA+'/configd-permanent-enabled') || !exists(DATA+'/configd-home-transaction/journal.json')))return fail('permanent boot not armed');
     boot(action.slice(5));
   } else if(action==='lsm-state'){
     luna('luna://com.webos.surfacemanager/getCurrentState',{},function(e,r){if(e)return fail(e);console.log(JSON.stringify(r));},null,2000);
@@ -263,6 +267,7 @@ function run(action) {
     var liveLease = function(){
       try{
         var j=JSON.parse(fs.readFileSync(dir+'/journal.json','utf8'));
+        if(j.boot && fs.readFileSync('/proc/sys/kernel/random/boot_id','utf8').trim()!==j.boot)return false;
         if(j.original!==false||typeof j.pid!=='number'||j.pid<=1||j.pid%1!==0||!exists(lease)||!exists(dir+'/heartbeat'))return false;
         var s=fs.readFileSync('/proc/'+j.pid+'/stat','utf8'),a=s.slice(s.lastIndexOf(')')+2).split(' ');
         var age=Date.now()-fs.statSync(dir+'/heartbeat').mtime.getTime();
@@ -286,6 +291,9 @@ function run(action) {
     if(!allowed(mode))return fail('V8 disabled or conflicting hook');
     redirectFromForeground(mode,function(cb){luna(M+'getForegroundAppInfo',{},cb,null,1000);},
       renderSession,allowed,function(e){if(e)fail(e);},function(s){console.log(s);});
+  } else if(action==='wake-watch'){
+    if(!allowed('watch')||!exists(DATA+'/configd-permanent-enabled')||!exists(DATA+'/configd-home-transaction/active'))return fail('permanent wake disabled');
+    sampleReady(function(ok){if(!ok)return fail('wake power/foreground not ready');renderSession('watch',false,function(e){if(e)fail(e);});});
   } else if(action==='wake-enabled'){
     if(!allowed('enabled') || !exists(DATA+'/legacy-v8-wake'))return fail('wake disabled');
     renderSession('enabled',false,function(e){if(e)fail(e);});

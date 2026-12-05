@@ -49,6 +49,8 @@ def allowed(mode):
             '/media/cryptofs/apps/usr/palm/applications')):
         return False
     if mode == 'watch':
+        if os.environ.get('INFINITI_CONFIGD_PERMANENT') == '1' and not os.path.isfile(os.path.join(DATA, 'configd-permanent-enabled')):
+            return False
         return exists('session')
     if mode == 'trial':
         return exists('trial') and not exists('enabled')
@@ -137,7 +139,7 @@ class HomeQueue(object):
     def start(self, kind, now):
         if self.pid is not None:
             return False
-        action = 'redirect-' + self.mode if kind == 'home' else ('wake-enabled' if kind == 'wake' else 'power')
+        action = 'redirect-' + self.mode if kind == 'home' else ('wake-' + self.mode if kind == 'wake' else 'power')
         if kind == 'home' and self.repeat:
             action = 'redirect-repeat-' + self.mode
         # Opt-in Configd lease: repeated presses are intent coalescing, not evidence
@@ -292,6 +294,7 @@ def watch(mode):
     if ribbon is not None:
         ribbon.read()  # baseline before listening
         log('V9 ribbon correlation enabled; no injection or mounts')
+    permanent = mode == 'watch' and os.environ.get('INFINITI_CONFIGD_PERMANENT') == '1'
     prev = None
     next_power = 0
     next_sync = time.time() + 10
@@ -374,7 +377,7 @@ def watch(mode):
             if ribbon is not None:
                 ribbon_events(queue, ribbon.read(), now, fast)
             result = queue.reap(now)
-            wake_enabled = mode == 'enabled' and exists('wake')
+            wake_enabled = (mode == 'enabled' and exists('wake')) or (permanent and os.path.isfile(os.path.join(DATA, 'configd-home-transaction', 'active')))
             if not wake_enabled:
                 prev = None
             if result is not None:
@@ -454,6 +457,11 @@ def run_mode(mode):
     if mode == 'watch' and not allowed(mode):
         log('disabled, missing app, or conflicting Home configuration')
         return 1
+    if mode == 'watch' and os.environ.get('INFINITI_CONFIGD_PERMANENT') == '1':
+        log('permanent boot readiness started')
+        if helper('boot-watch') != 0 or not allowed(mode):
+            log('permanent boot render failed; no retry')
+            return 1
     if mode != 'watch':
         try:
             with open('/proc/sys/kernel/random/boot_id') as fp:

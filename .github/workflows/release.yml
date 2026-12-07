@@ -69,6 +69,8 @@ jobs:
           node scripts/test-legacy-luna.js
           node scripts/test-luna-lifecycle.js
           node scripts/test-guardian-progress.js
+          node scripts/test-boot-audit.js
+          node scripts/test-boot-audit-flow.js
           node scripts/test-network-safe-policy.js
           node scripts/test-network-safe-launch.js
           node scripts/test-legacy-v84.js
@@ -188,7 +190,7 @@ jobs:
           git ls-files -z tv/ | xargs -0 -I {} cp -- "{}" build/infiniti-root-tools/tv/
           cp scripts/recover-lg-tv.ps1 scripts/tv-service-wake.py build/infiniti-root-tools/scripts/
           cp lgtv.py build/infiniti-root-tools/
-          cp install.sh README.vi.md CHANGELOG.md RELEASE_NOTES_v1.8.9.md docs/legacy-home-v8.vi.md docs/owner-guide.vi.md docs/release-spec-v1.6.3.vi.md docs/mount-legacy-research.vi.md docs/zero-flash.vi.md docs/configd-zero-flash.vi.md docs/permanent-home.vi.md docs/adaptive-permanent.vi.md docs/homebrew-boot-sync.vi.md docs/adaptive-boot-provenance.vi.md docs/network-safe-boot.vi.md docs/runtime-stability-investigation.vi.md build/infiniti-root-tools/
+          cp install.sh README.vi.md CHANGELOG.md RELEASE_NOTES_v1.8.9.md docs/legacy-home-v8.vi.md docs/owner-guide.vi.md docs/release-spec-v1.6.3.vi.md docs/mount-legacy-research.vi.md docs/zero-flash.vi.md docs/configd-zero-flash.vi.md docs/permanent-home.vi.md docs/adaptive-permanent.vi.md docs/homebrew-boot-sync.vi.md docs/adaptive-boot-provenance.vi.md docs/network-safe-boot.vi.md docs/runtime-stability-investigation.vi.md docs/persistent-boot-audit.vi.md build/infiniti-root-tools/
           (cd build && zip -qr infiniti-tv-home-root-tools-v1.8.9.zip infiniti-root-tools)
           (cd build && sha256sum infiniti-tv-home-root-tools-v1.8.9.zip > infiniti-tv-home-root-tools-v1.8.9.zip.sha256)
           unzip -l build/infiniti-tv-home-root-tools-v1.8.9.zip | grep -q 'tv/safe-recovery.sh'
@@ -196,6 +198,7 @@ jobs:
           unzip -l build/infiniti-tv-home-root-tools-v1.8.9.zip | grep -q 'scripts/tv-service-wake.py'
           unzip -l build/infiniti-tv-home-root-tools-v1.8.9.zip | grep -q 'lgtv.py'
           unzip -l build/infiniti-tv-home-root-tools-v1.8.9.zip | grep -q 'tv/home-repeat-diagnose.sh'
+          unzip -l build/infiniti-tv-home-root-tools-v1.8.9.zip | grep -q 'tv/boot-audit.js'
           unzip -l build/infiniti-tv-home-root-tools-v1.8.9.zip | grep -q 'tv/perf-sample.sh'
           (cd build && sha256sum -c infiniti-tv-home.ipk.sha256 && sha256sum -c infiniti-tv-home-root-tools-v1.8.9.zip.sha256)
 

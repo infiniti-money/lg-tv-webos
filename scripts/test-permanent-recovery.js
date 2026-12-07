@@ -21,7 +21,7 @@ function fixture(o){
    writeSync:function(fd,s){files[fds[fd]]=s;},fsyncSync:function(){},closeSync:function(){}
  };
  function luna(uri,data,cb){if(uri.indexOf('setConfigs')>=0){writes.push(data.configs[K]);if(o.fail)return cb(Error('Configd unavailable'));value=data.configs[K];return cb(null,{});}var r={configs:{}};r.configs[K]=o.mismatch?true:value;cb(null,r);}
- var mod={exports:{}},req=function(n){if(n==='fs')return fake;if(n==='child_process')return {};if(n==='./legacy-luna.js')return {luna:luna};if(n==='./permanent-policy.js')return require('../tv/permanent-policy.js');throw Error(n);};
+ var mod={exports:{}},req=function(n){if(n==='./boot-audit.js')return {record:function(){return true;},reason:require('../tv/boot-audit.js').reason};if(n==='fs')return fake;if(n==='child_process')return {};if(n==='./legacy-luna.js')return {luna:luna};if(n==='./permanent-policy.js')return require('../tv/permanent-policy.js');throw Error(n);};
  vm.runInNewContext(src,{require:req,module:mod,process:p,console:{log:function(s){messages.push(s);},error:function(s){messages.push(s);}},setTimeout:function(fn){fn();}});
  mod.exports.recover();
  return {writes:writes,journal:fake.existsSync(J),stop:fake.existsSync(J+'/stop'),active:fake.existsSync(J+'/active'),exit:p.exitCode,value:value,messages:messages};

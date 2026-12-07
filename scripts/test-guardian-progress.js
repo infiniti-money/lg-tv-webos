@@ -4,7 +4,7 @@ var assert=require('assert'),fs=require('fs'),vm=require('vm'),EE=require('event
 var source=fs.readFileSync('tv/configd-home.js','utf8').replace(/^#![^\n]*\n/,'\n');
 var D='/home/root/lg-tv-vibehack',J=D+'/configd-home-transaction',K='com.webos.surfacemanager.disableHome';
 var B='bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',now=0,tick,pulses=0,reads=0,hold=false,pending,value=false,stops=[];
-var present={},fds={},seq=0,network={powered:true,connected:true};
+var present={},fds={},seq=0,network={powered:true,connected:true},auditEvents=[];
 [D+'/configd-permanent-enabled',D+'/legacy-v8-ribbon',D+'/legacy-v8-fast','/var/log/messages',
  '/media/developer/apps/usr/palm/applications/com.infinitimoney.tvhome'].forEach(function(k){present[k]=true;});
 function stat(pid){var a=['S',pid===124?'123':'1'];while(a.length<19)a.push('0');a.push(pid===124?'20':'10');return pid+' (fixture) '+a.join(' ');}
@@ -27,6 +27,7 @@ vm.runInNewContext(source+'\nmodule.exports.fixtureGuardian=guardian;',{
  setInterval:function(fn,ms){assert.strictEqual(ms,1000);tick=fn;return 1;},clearInterval:function(){},
  setTimeout:function(fn){fn();},
  require:function(n){if(n==='fs')return fake;if(n==='./permanent-policy.js')return require('../tv/permanent-policy.js');
+  if(n==='./boot-audit.js')return {record:function(event,data){auditEvents.push({event:event,data:data});return false;},reason:require('../tv/boot-audit.js').reason};
   if(n==='./network-safe-probe.js')return {sample:function(cb){cb(null,network);}};
   if(n==='./network-safe-policy.js')return require('../tv/network-safe-policy.js');
   if(n==='child_process')return {spawn:function(){present[J+'/heartbeat']=present[D+'/legacy-v8-session']=present['/tmp/infiniti-legacy-v8-lock/pid']=true;return child;}};
@@ -50,4 +51,8 @@ network={powered:true,connected:false};now=26;tick();assert.strictEqual(value,tr
 now=31;tick();assert.ok(stops.join('|').indexOf('network degradation')>=0);
 assert.strictEqual(value,false);assert.ok(!present[J+'/active']);
 assert.ok(stops.join('|').indexOf('ROLLBACK OK')>=0);
+assert.ok(auditEvents.some(function(e){return e.event==='LEASE_ACTIVE'&&e.data.permanent===true;}));
+assert.ok(auditEvents.some(function(e){return e.event==='GUARDIAN_STOP'&&e.data.reason==='NETWORK_DEGRADED';}));
+assert.ok(auditEvents.some(function(e){return e.event==='ROLLBACK_RESULT'&&e.data.success===true;}));
+// All audit writes above fail deliberately; safety and rollback must still work.
 console.log('Guardian progress: five-second reads, no pulse during blocked Luna, watchdog expiry and rollback passed.');

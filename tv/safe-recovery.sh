@@ -26,6 +26,7 @@ for item in /tmp/lg-tv-vibehack.log /tmp/infiniti-homekey.log /tmp/infiniti-home
   fi
 done
 
+[ ! -f "$D/boot-audit.js" ] || /usr/bin/node "$D/boot-audit.js" RECOVERY_INTENT || echo 'BOOT_AUDIT_UNAVAILABLE: recovery intent not persisted' >&2
 rm -f "$D/configd-permanent-enabled" || FAIL=1
 sync
 if [ -d "$D/configd-home-transaction" ]; then
@@ -111,5 +112,6 @@ if [ "$WARN" -ne 0 ]; then
   exit 2
 fi
 echo "RECOVERY_COMPLETE: $R"
+[ ! -f "$D/boot-audit.js" ] || /usr/bin/node "$D/boot-audit.js" RECOVERY_DONE || echo 'BOOT_AUDIT_UNAVAILABLE: recovery result not persisted' >&2
 echo "Autostart scripts disarmed. Reboot once only after reviewing the output."
 exit 0

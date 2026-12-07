@@ -7,6 +7,8 @@ fs.readdirSync('tv').filter(function(p){return /\.js$/.test(p);}).forEach(functi
 });
 require('../tv/legacy-luna.js');
 require('../tv/configd-home.js');
+require('./test-luna-lifecycle.js');
+require('./test-guardian-progress.js');
 require('./test-configd-home.js');
 require('./test-permanent-home.js');
 require('./test-permanent-recovery.js');

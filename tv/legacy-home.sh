@@ -28,6 +28,36 @@ check() {
   command -v /usr/bin/node >/dev/null
 }
 case "${1:-status}" in
+  personal-backup|personal-restore)
+    if [ "$1" = personal-backup ]; then
+      exec /usr/bin/node "$D/personal-backup.js" backup
+    else
+      exec /usr/bin/node "$D/personal-backup.js" restore
+    fi
+    ;;
+  rescue)
+    exec sh "$D/safe-recovery.sh"
+    ;;
+  auto-update-off)
+    rm -f "$D/auto-update-enabled"
+    sync
+    echo 'Đã tắt tự cập nhật; không hủy trình cài đang chạy.'
+    ;;
+  auto-update-on)
+    check
+    no_input_hook || exit 1
+    [ ! -e "$P" ] && [ ! -e "$D/configd-home-transaction" ] && [ ! -e /tmp/infiniti-configd-supervisor.lock ] && [ ! -e /tmp/infiniti-legacy-v8-lock ] && [ ! -e /tmp/infiniti-update-lock ] && [ ! -e "$D/configd-persistent-session" ] || { echo 'Tắt Home vĩnh viễn và chờ phục hồi trước'; exit 1; }
+    for f in session armed trial enabled; do [ ! -e "$D/legacy-v8-$f" ] || exit 1; done
+    /usr/bin/node -e "require('$D/configd-home.js').read(function(e,v){if(e||v!==false)process.exit(1);})"
+    U=/var/lib/webosbrew/init.d/lg-tv-vibehack
+    [ -f "$D/boot.sh" ] && [ -f "$D/auto-update.sh" ] || exit 1
+    [ ! -e "$U" ] || cmp -s "$D/boot.sh" "$U" || { echo 'Hook hiện tại khác bản đã cài; cần kiểm tra qua SSH'; exit 1; }
+    umask 077
+    if [ ! -e "$U" ]; then cp "$D/boot.sh" "$U.new"; chmod 700 "$U.new"; mv "$U.new" "$U"; fi
+    touch "$D/boot-services-enabled" "$D/auto-update-enabled"
+    sync
+    echo 'Đã bật tự cập nhật bản ổn định từ lần khởi động tiếp theo.'
+    ;;
   options-session)
     exec /usr/bin/node "$D/home-options.js"
     ;;
@@ -259,5 +289,5 @@ HOOK
     audit_control DISABLED
     echo "V8 disarmed; observer exits after current bounded operation. Native Home untouched."
     ;;
-  *) echo "Usage: $0 options-session|permanent-arm|permanent-off|configd-status|configd-trial|configd-recover|configd-diagnose|status|lsm-probe|fast-on|fast-off|ribbon-probe|ribbon-on|ribbon-off|watch|arm|confirm|smart-return-on|smart-return-off|smart-persistent-on|smart-persistent-off|permanent-wake-on|permanent-wake-off|wake-on|wake-off|wallpaper-on|wallpaper-off|disable"; exit 2 ;;
+  *) echo "Usage: $0 personal-backup|personal-restore|rescue|auto-update-on|auto-update-off|options-session|permanent-arm|permanent-off|configd-status|configd-trial|configd-recover|configd-diagnose|status|lsm-probe|fast-on|fast-off|ribbon-probe|ribbon-on|ribbon-off|watch|arm|confirm|smart-return-on|smart-return-off|smart-persistent-on|smart-persistent-off|permanent-wake-on|permanent-wake-off|wake-on|wake-off|wallpaper-on|wallpaper-off|disable"; exit 2 ;;
 esac

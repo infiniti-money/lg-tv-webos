@@ -6,4 +6,4 @@ Bằng chứng v1.8.13: boot 15.982s, render 1.5s; rollback PASS, handoff FAIL, 
 
 PR #65 đã qua cả push và pull_request CI. Bản v1.8.14 chỉ là ứng viên, cần CI riêng và nghiệm thu TV. Smart Return vẫn suy luận foreground, không phân biệt chắc chắn X/Back/chuyển nguồn, bỏ qua nếu không quan sát lại app sau rollback; tối đa 120s, một lần no-close, Wi-Fi/power/foreground/Configd gates. Permanent Wake mặc định OFF, chỉ hoạt động khi lease hợp lệ. Không thay hệ thống LG, không tự cài hoặc reboot.
 
-Phát hành chỉ từ main sau CI, bằng workflow_dispatch publish_release=true theo duyệt của chủ dự án; Pre-release, không ghi đè tag, đủ IPK/ZIP/ARM probe và SHA256. Không công nhận Stable trước nghiệm thu thực tế.
+Chủ dự án đã duyệt phát hành một lần v1.8.14: tự động trên push vào main sau toàn bộ kiểm thử và upload artifact, hoặc workflow_dispatch publish_release=true; Pre-release, không ghi đè tag, đủ IPK/ZIP/ARM probe và SHA256. Không công nhận Stable trước nghiệm thu thực tế.

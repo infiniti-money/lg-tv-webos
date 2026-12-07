@@ -1017,3 +1017,6 @@ body.idle-home:not(.motion-reduced):not(.launcher-covered) .idlePhoto.shown .mot
 .homeOptionRow button.homeOptionOn:before { background: #16834b; }
 .homeOptionRow button:disabled { opacity: .55; }
 .homeOptionCommand { font-family: monospace; word-wrap: break-word; font-size: 20px; }
+
+#customizeHomeView { height:100%; overflow-y:auto; padding-right:14px; }
+.customizeMain .customizeTabs { overflow-y:auto; }

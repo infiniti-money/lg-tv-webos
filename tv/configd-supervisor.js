@@ -4,24 +4,24 @@
 var fs=require('fs'),cp=require('child_process'),c=require('./configd-home.js'),policy=require('./permanent-policy.js'),audit=require('./boot-audit.js');
 var D='/home/root/lg-tv-vibehack',J=D+'/configd-home-transaction',P=D+'/configd-permanent-enabled',L='/tmp/infiniti-configd-supervisor.lock';
 var helper=D+'/configd-home.js',child=null,timer=null,killTimer=null,stopping=false,locked=false,recovering=false;
-var F=D+'/legacy-v8-smart-persistent',S=D+'/configd-persistent-session',generation=0,history=[],persistentMode=false,markerOwned=false;
+var F=D+'/legacy-v8-smart-persistent',S=D+'/configd-persistent-session',generation=0,history=[],persistentMode=false,markerOwned=false,handoffTimer=null;
 function exists(p){return fs.existsSync(p);}
 function log(s){console.log(new Date().toISOString()+' Supervisor: '+s);if(/^waiting: [A-Z0-9_,]+$/.test(s))audit.record('READINESS',{reason:s.slice(9).replace(/,/g,'_')});}
 function snapshot(){return {armed:exists(P),journal:exists(J),failsafe:exists('/var/luna/preferences/webosbrew_failsafe'),startupLock:exists('/tmp/webosbrew_startup.lock')};}
 function disarm(reason){audit.record('DISARM_REQUEST',{reason:reason||'UNSPECIFIED',armed:exists(P)});try{fs.unlinkSync(P);}catch(e){if(e.code!=='ENOENT')throw e;}var fd=fs.openSync(D,'r');try{fs.fsyncSync(fd);}finally{fs.closeSync(fd);}audit.record('DISARMED',{reason:reason||'UNSPECIFIED',armed:exists(P),success:true});}
-function finish(code){clearInterval(timer);clearTimeout(killTimer);if(markerOwned&&!exists(P)&&!exists(J)){try{fs.unlinkSync(S);var fd=fs.openSync(D,'r');try{fs.fsyncSync(fd);}finally{fs.closeSync(fd);}markerOwned=false;}catch(e){log('persistent marker retained: '+e.message);code=1;}}if(locked){try{fs.rmdirSync(L);}catch(e){log(e.message);code=1;}locked=false;}process.exitCode=code;}
+function finish(code){clearInterval(timer);clearTimeout(killTimer);clearTimeout(handoffTimer);if(markerOwned&&!exists(P)&&!exists(J)){try{fs.unlinkSync(S);var fd=fs.openSync(D,'r');try{fs.fsyncSync(fd);}finally{fs.closeSync(fd);}markerOwned=false;}catch(e){log('persistent marker retained: '+e.message);code=1;}}if(locked){try{fs.rmdirSync(L);}catch(e){log(e.message);code=1;}locked=false;}process.exitCode=code;}
 function readReady(cb){var deadline=process.uptime()+90;function attempt(){c.read(function(e,v){if(!e)return cb(null,v);if(process.uptime()>=deadline)return cb(e);setTimeout(attempt,1000);});}attempt();}
 function persistentGuard(){
-  if(!persistentMode||!markerOwned||!locked||!exists(L)||stopping||child||!exists(P)||!exists(F)||!exists(S)||!exists(D+'/legacy-v8-smart-return')||exists(D+'/legacy-v8-wake')||exists(D+'/legacy-v8-permanent-wake')||exists(J)||exists(D+'/legacy-v8-session')||exists('/tmp/infiniti-legacy-v8-lock'))return false;
+  if(!persistentMode||!markerOwned||!locked||!exists(L)||stopping||recovering||child||!exists(P)||!exists(F)||!exists(S)||!exists(D+'/legacy-v8-smart-return')||exists(D+'/legacy-v8-wake')||exists(D+'/legacy-v8-permanent-wake')||exists(J)||exists(D+'/legacy-v8-session')||exists('/tmp/infiniti-legacy-v8-lock'))return false;
   var life=lifecycle(proof),pre=c.preflight(true);
   return !life.hard.length&&!life.wait.length&&!pre.hard.length&&!pre.wait.length&&require('./smart-launch-guard.js').clear();
 }
-function persistentFail(reason){log('Persistent Return stopped: '+reason);audit.record('PERSISTENT_STOP',{reason:reason});recoverThenExit();}
+function persistentFail(reason){if(recovering)return;stopping=true;clearTimeout(handoffTimer);log('Persistent Return stopped: '+reason);audit.record('PERSISTENT_STOP',{reason:reason});recoverThenExit();}
 function startPersistent(target){
   if(!persistentGuard())return persistentFail('HANDOFF_GUARD');
   var p=require('./persistent-return.js'),now=process.uptime();
   if(!p.budget(history,now))return persistentFail('RATE_LIMIT');
-  history.push(now);audit.record('PERSISTENT_SUSPEND',{generation:generation});log('Persistent Return suspended generation '+generation);
+  history.push(now);clearTimeout(handoffTimer);handoffTimer=setTimeout(function(){persistentFail('HANDOFF_DEADLINE');},150000);audit.record('PERSISTENT_SUSPEND',{generation:generation});log('Persistent Return suspended generation '+generation);
   setTimeout(function(){if(!persistentGuard())return persistentFail('SETTLE_GUARD');c.read(function(e,v){if(e||v!==false||!persistentGuard())return persistentFail('BASELINE_OR_GUARD');smartReturn(target,true);});},4000);
 }
 function resumePersistent(){
@@ -32,7 +32,7 @@ function resumePersistent(){
 }
 function recoverThenExit(handoff){
   if(recovering)return;recovering=true;
-  clearInterval(timer);clearTimeout(killTimer);
+  clearInterval(timer);clearTimeout(killTimer);clearTimeout(handoffTimer);
   try{disarm('RECOVERY');try{fs.unlinkSync(D+'/legacy-v8-permanent-wake');}catch(w){if(w.code!=='ENOENT')throw w;}}catch(e){log('disarm failed: '+e);return finish(1);}
   // Let a previously submitted Luna request settle before the recovery write.
   setTimeout(function(){
@@ -55,7 +55,7 @@ function smartReturn(target,persistent){
 function stop(reason){
   if(stopping)return;stopping=true;log('stop: '+reason);
   try{disarm(audit.reason(reason));}catch(e){log(e.message);}
-  if(!child)return;
+  if(!child){if(persistentMode&&!recovering)return persistentFail('STOP_REQUEST');return;}
   try{child.kill('SIGTERM');}catch(e){log(e.message);}
   killTimer=setTimeout(function(){if(child){log('guardian unresponsive; kill owned child only');try{child.kill('SIGKILL');}catch(e){log(e.message);}}},15000);
 }
@@ -214,6 +214,7 @@ function activate(){
   if(life.hard.length||life.wait.length||pre.hard.length||pre.wait.length){audit.record('READINESS',{reason:life.hard.concat(life.wait,pre.hard,pre.wait).join('_')});log('activation recheck blocked: '+life.hard.concat(life.wait,pre.hard,pre.wait).join(','));try{disarm('ACTIVATION_RECHECK_BLOCKED');}catch(e){log(e.message);}return finish(1);}
   var started=process.uptime(),fd,start=c.identity(process.pid),boot=c.bootId();
   if(!start||!c.validBoot(boot)){log('Supervisor identity unavailable; disarm');return recoverThenExit();}
+  clearTimeout(handoffTimer);
   log('launch guardian; pid='+process.pid+' start='+start+' boot='+boot);
   audit.record('GUARDIAN_LAUNCH',{parent:process.pid,armed:exists(P)});
   try{

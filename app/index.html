@@ -86,6 +86,7 @@
         <button type="button" id="customizeCalendarTab">Âm · dương lịch</button>
         <button type="button" id="customizeAppsTab">Ứng dụng</button>
         <button type="button" id="customizePrivacyTab">Chặn quảng cáo</button>
+        <button type="button" id="customizeHomeTab">Home &amp; hệ thống</button>
       </div>
       <div class="customizeContent">
         <div id="customizeStyleView">
@@ -195,6 +196,26 @@
           </div>
           <button id="customizeResetApps" type="button">Khôi phục ứng dụng mặc định</button>
         </div>
+        <div id="customizeHomeView" class="hidden">
+          <h3>Điều khiển Home &amp; hệ thống</h3>
+          <p>Chế độ thử nghiệm. Công tắc đọc trạng thái thật từ TV; không giả lập, không tự khởi động lại.</p>
+          <h3>1. Mở quyền điều khiển trong 10 phút</h3>
+          <p>Trên máy tính, đăng nhập SSH vào TV bằng tài khoản root. Chạy lệnh sau, giữ cửa sổ SSH mở và nhập mã 24 ký tự được hiển thị. Mã không được lưu.</p>
+          <p class="homeOptionCommand">sh /home/root/lg-tv-vibehack/legacy-home.sh options-session</p>
+          <div class="customizeChoice"><input id="homeOptionsCode" type="password" maxlength="24" placeholder="Nhập mã phiên SSH" autocomplete="off"><button id="homeOptionsRefresh" type="button">Đọc trạng thái</button></div>
+          <p id="homeOptionsState" role="status" aria-live="polite">Chưa xác thực.</p>
+          <h3>2. Công tắc và hướng dẫn</h3>
+          <div class="homeOptionRow"><button id="homeOptPermanent" type="button" role="switch" aria-checked="false" disabled>Khởi động vĩnh viễn: —</button><p>Cho phép Infiniti thay Home ở lần khởi động kế tiếp. Lần đầu chọn chế độ dải Home và phục hồi nhanh qua SSH bằng <code>legacy-home.sh ribbon-on</code>, <code>legacy-home.sh fast-on</code> trong thư mục công cụ. Chỉ bật khi không có giao dịch phục hồi hoặc chế độ cũ. Tắt sẽ trả quyền Home cho LG.</p></div>
+          <div class="homeOptionRow"><button id="homeOptReturn" type="button" role="switch" aria-checked="false" disabled>Tự quay về Home: —</button><p>Tự mở Infiniti khi suy luận đã thoát Miracast hoặc trình thiết lập kết nối. Cần bật khởi động vĩnh viễn trước. Không nhận biết chắc chắn nút X.</p></div>
+          <div class="homeOptionRow"><button id="homeOptPersistent" type="button" role="switch" aria-checked="false" disabled>Duy trì Home vĩnh viễn: —</button><p>Khôi phục quyền điều khiển Home sau khi thoát hai ứng dụng trên, không cần khởi động lại cho mỗi chu kỳ. Bật trước lần khởi động đầu tiên; cần tắt tự mở khi thức dậy. Tối đa 3 lần trong 10 phút và 8 lần mỗi phiên khởi động; lỗi sẽ ngắt quyền.</p></div>
+          <div class="homeOptionRow"><button id="homeOptWake" type="button" role="switch" aria-checked="false" disabled>Tự mở khi thức dậy: —</button><p>Mặc định tắt. Chỉ thử khi quyền Home còn hợp lệ. Không đánh thức TV đang ngủ. Không bật đồng thời với duy trì Home vĩnh viễn.</p></div>
+          <div class="homeOptionRow"><button id="homeOptWallpaper" type="button" role="switch" aria-checked="false" disabled>Dịch vụ hình nền: —</button><p>Bật dịch vụ quản lý hình nền qua mạng nội bộ; sử dụng mã riêng tại mục Ảnh và kết nối web. Không cấp quyền điều khiển Home qua mạng.</p></div>
+          <h3>3. Phục hồi an toàn</h3>
+          <p>Nhấn OK hai lần trong 10 giây để xác nhận thay đổi. Bảo vệ mạng và phục hồi khẩn cấp luôn bật. Khi gặp lỗi, tắt khởi động vĩnh viễn hoặc chạy lệnh dưới đây qua SSH rồi kiểm tra trạng thái trước khi khởi động lại.</p>
+          <p class="homeOptionCommand">sh /home/root/lg-tv-vibehack/legacy-home.sh permanent-off</p>
+          <p class="homeOptionCommand">sh /home/root/lg-tv-vibehack/legacy-home.sh configd-status</p>
+          <p>Không xóa khóa, nhật ký giao dịch hoặc cờ phục hồi bằng tay.</p>
+        </div>
         <div id="customizePrivacyView" class="hidden">
           <h3>Chặn quảng cáo bằng DNS — không sửa root</h3>
           <p>Trên LG webOS 3.4.0, mở Cài đặt LG → Mạng → Wi-Fi hoặc kết nối có dây → Cài đặt nâng cao / Chỉnh sửa → DNS thủ công.</p>
@@ -221,6 +242,7 @@
   <script src="glasshouse.js"></script>
   <script src="qrcode.js"></script>
   <script src="customize.js"></script>
+  <script src="home-options.js"></script>
   <script src="lifecycle.js"></script>
   <script src="lunar.js"></script>
   <script src="app.js"></script>

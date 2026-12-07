@@ -70,6 +70,8 @@ jobs:
           node scripts/test-permanent-monitor.js
           node scripts/test-smart-return.js
           node scripts/test-smart-persistent.js
+          node scripts/test-home-options.js
+          node scripts/test-home-options-ui.js
           node scripts/test-smart-return-handoff.js
           node scripts/test-smart-return-handoff.js --wizard
           node scripts/test-smart-return-handoff.js --cancel

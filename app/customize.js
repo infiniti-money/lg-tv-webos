@@ -282,6 +282,7 @@
     weather:$('customizeWeatherView'), calendar:$('customizeCalendarView'),
     privacy:$('customizePrivacyView'), wallpaper:$('customizeWallpaperView'), idle:$('customizeIdleView'), album:$('customizeAlbumView')
   };
+  if($('customizeHomeTab')&&$('customizeHomeView')){tabs.home=$('customizeHomeTab');views.home=$('customizeHomeView');}
   var appsList = $('customizeAppList'), themeBox = $('customizeThemes');
   var fontBox = $('customizeFonts'), status = $('customizeStatus');
   var opened = false, activeTab = 'style', searchRequest = null;
@@ -688,6 +689,7 @@
     else if (name === 'weather') renderWeather();
     else if (name === 'calendar') renderCalendar();
     else if (name === 'wallpaper') renderWallpaperQR();
+    if(root.INFINITI_HOME_OPTIONS_TAB)root.INFINITI_HOME_OPTIONS_TAB(name==='home');
     message('');
   }
   function show() {
@@ -703,6 +705,7 @@
     closeAppEditor();
     if (searchRequest) { searchRequest.abort(); searchRequest = null; }
     opened = false;
+    if(root.INFINITI_HOME_OPTIONS_TAB)root.INFINITI_HOME_OPTIONS_TAB(false);
     panel.classList.add('hidden');
     document.body.classList.remove('customize-open');
     if (typeof root.INFINITI_CUSTOMIZE_CLOSED === 'function') root.INFINITI_CUSTOMIZE_CLOSED();
@@ -717,7 +720,7 @@
   }
   // Directional focus based on actual visible button geometry; no CSS spatial-navigation dependency.
   function moveFocus(buttons,i,code){
-    var active=buttons[i], menu=['style','idle','wallpaper','album','weather','calendar','apps','privacy'];
+    var active=buttons[i], menu=['style','idle','wallpaper','album','weather','calendar','apps','privacy'];if(tabs.home)menu.push('home');
     var selected=menu.filter(function(k){return tabs[k]===active;})[0];
     if(selected && (code===38||code===40)){
       var index=menu.indexOf(selected)+(code===38?-1:1);

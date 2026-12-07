@@ -1009,3 +1009,11 @@ body.idle-home:not(.motion-reduced):not(.launcher-covered) .idlePhoto.shown .mot
 body.idle-home:not(.motion-reduced):not(.launcher-covered) .idlePhoto.shown .motion-drift-vertical{-webkit-animation:album-motion-drift-vertical 32s ease-in-out infinite alternate;animation:album-motion-drift-vertical 32s ease-in-out infinite alternate;}
 @-webkit-keyframes album-motion-drift-vertical{from{-webkit-transform:scale(1.06) translate(0%,1.4%);}to{-webkit-transform:scale(1.06) translate(0%,-1.4%);}}
 @keyframes album-motion-drift-vertical{from{transform:scale(1.06) translate(0%,1.4%);}to{transform:scale(1.06) translate(0%,-1.4%);}}
+
+/* Công tắc Home: tương thích Chromium 38, tương phản cao và có hướng dẫn. */
+.homeOptionRow { padding: 14px 0; border-bottom: 1px solid rgba(255,255,255,.16); }
+.homeOptionRow button { min-width: 300px; text-align: left; }
+.homeOptionRow button:before { content: ''; display: inline-block; width: 36px; height: 20px; border-radius: 12px; background: #64748b; vertical-align: middle; margin-right: 12px; border: 2px solid rgba(255,255,255,.35); }
+.homeOptionRow button.homeOptionOn:before { background: #16834b; }
+.homeOptionRow button:disabled { opacity: .55; }
+.homeOptionCommand { font-family: monospace; word-wrap: break-word; font-size: 20px; }

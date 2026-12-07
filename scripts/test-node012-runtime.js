@@ -9,6 +9,8 @@ require('../tv/legacy-luna.js');
 require('../tv/configd-home.js');
 require('./test-luna-lifecycle.js');
 require('./test-guardian-progress.js');
+require('./test-boot-audit.js');
+require('./test-boot-audit-flow.js');
 require('./test-network-safe-policy.js');
 require('./test-network-safe-launch.js');
 require('./test-configd-home.js');

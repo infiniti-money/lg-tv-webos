@@ -1,3 +1,7 @@
+# v1.8.10 — Persistent Boot Audit (ứng viên)
+
+- [Chi tiết](RELEASE_NOTES_v1.8.10.md). Chưa nghiệm thu phần cứng.
+
 # v1.8.9 — Network Safe Boot (ứng viên)
 
 - [Chi tiết](RELEASE_NOTES_v1.8.9.md). Chưa nghiệm thu phần cứng.

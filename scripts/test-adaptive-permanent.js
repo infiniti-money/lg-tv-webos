@@ -34,7 +34,7 @@ function preflightFixture(extra,missing,parent,start,boot){
    throw Error('missing');
  }};
  var mod={exports:{}};
- vm.runInNewContext(src,{require:function(n){if(n==='fs')return fake;if(n==='child_process')return {};if(n==='./legacy-luna.js')return {luna:function(){throw Error('no Luna IO');}};if(n==='./permanent-policy.js')return p;throw Error(n);},module:mod,process:{pid:124}});
+ vm.runInNewContext(src,{require:function(n){if(n==='./boot-audit.js')return {record:function(){return true;},reason:require('../tv/boot-audit.js').reason};if(n==='fs')return fake;if(n==='child_process')return {};if(n==='./legacy-luna.js')return {luna:function(){throw Error('no Luna IO');}};if(n==='./permanent-policy.js')return p;throw Error(n);},module:mod,process:{pid:124}});
  return {pre:mod.exports.preflight(true),guardian:mod.exports.guardianCheck(123,'10',true,boot)};
 }
 var r=preflightFixture([],[],123,'10',B);

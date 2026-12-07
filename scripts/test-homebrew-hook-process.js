@@ -9,6 +9,7 @@ var source=fs.readFileSync('tv/configd-supervisor.js','utf8');
 [['/home/root/lg-tv-vibehack',data],['/tmp/webosbrew_startup',mark],['/var/luna/preferences/webosbrew_failsafe',flag],['/var/lib/webosbrew/init.d',init],['/var/lib/webosbrew/startup.sh',startup],['/tmp/infiniti-configd-supervisor.lock',dir+'/supervisor.lock'],['/tmp/infiniti-configd-boot-proof.json',dir+'/proof.json'],['/tmp/infiniti-configd-supervisor.log',log],['/tmp/infiniti-configd-pulse-',dir+'/pulse-'],['/usr/bin/node',process.execPath],["require('./permanent-policy.js')","require("+JSON.stringify(policy)+")"]].forEach(function(p){source=source.split(p[0]).join(p[1]);});
 source=source.replace(/process\.getuid\(\)!==0/g,'false');
 write(data+'/configd-supervisor.js',source);
+write(data+'/boot-audit.js','module.exports=require('+JSON.stringify(path.resolve('tv/boot-audit.js'))+').create({directory:'+JSON.stringify(data+'/audit')+'});module.exports.reason=require('+JSON.stringify(path.resolve('tv/boot-audit.js'))+').reason;');
 write(data+'/configd-permanent-enabled','armed');
 write(data+'/network-safe-policy.js',fs.readFileSync('tv/network-safe-policy.js','utf8'));
 write(data+'/network-safe-probe.js',"exports.sample=function(cb){cb(null,{powered:true,connected:true});};");

@@ -73,6 +73,7 @@ jobs:
           node scripts/test-persistent-supervisor.js
           node scripts/test-home-options.js
           node scripts/test-home-options-ui.js
+          node scripts/test-personal-backup.js
           node scripts/test-smart-return-handoff.js
           node scripts/test-smart-return-handoff.js --wizard
           node scripts/test-smart-return-handoff.js --cancel

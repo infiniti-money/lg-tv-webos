@@ -38,6 +38,12 @@ case "${1:-status}" in
   rescue)
     exec sh "$D/safe-recovery.sh"
     ;;
+  background-off)
+    [ ! -e /tmp/infiniti-update-lock ] || { echo 'Đang cập nhật; không dừng giữa chừng'; exit 1; }
+    rm -f "$D/auto-update-enabled" "$D/boot-services-enabled" "$D/legacy-v8-wallpaper"
+    sync
+    echo 'Đã tắt dịch vụ nền; không thay đổi quyền Home.'
+    ;;
   auto-update-off)
     rm -f "$D/auto-update-enabled"
     sync

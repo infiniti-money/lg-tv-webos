@@ -2,11 +2,12 @@
 // Phiên điều khiển cục bộ do root cấp, không mở LAN và không chạy lệnh tùy ý.
 var fs=require('fs'),http=require('http'),crypto=require('crypto'),cp=require('child_process');
 var D='/home/root/lg-tv-vibehack',F=D+'/legacy-v8-',P=D+'/configd-permanent-enabled',J=D+'/configd-home-transaction',S=D+'/configd-persistent-session',L='/tmp/infiniti-configd-supervisor.lock';
-var controls={'permanent':['permanent-arm','permanent-off'],'smart-return':['smart-return-on','smart-return-off'],'smart-persistent':['smart-persistent-on','smart-persistent-off'],'permanent-wake':['permanent-wake-on','permanent-wake-off'],'wallpaper':['wallpaper-on','wallpaper-off']};
+var controls={'permanent':['permanent-arm','permanent-off'],'smart-return':['smart-return-on','smart-return-off'],'smart-persistent':['smart-persistent-on','smart-persistent-off'],'permanent-wake':['permanent-wake-on','permanent-wake-off'],'wallpaper':['wallpaper-on','wallpaper-off'],'auto-update':['auto-update-on','auto-update-off']};
 function action(k,on){return typeof k==='string'&&typeof on==='boolean'&&Object.prototype.hasOwnProperty.call(controls,k)?controls[k][on?0:1]:null;}
-function snapshot(exists){var s={};['armed','trial','enabled','wake','smart-return','smart-persistent','permanent-wake','wallpaper','ribbon','fast'].forEach(function(k){s[k]=exists(F+k);});s.permanent=exists(P);s.active=exists(J+'/active');s.journal=exists(J);s.supervisor=exists(L);s.persistentSession=exists(S);return s;}
+function snapshot(exists){var s={};['armed','trial','enabled','wake','smart-return','smart-persistent','permanent-wake','wallpaper','ribbon','fast'].forEach(function(k){s[k]=exists(F+k);});s.permanent=exists(P);s.active=exists(J+'/active');s.journal=exists(J);s.supervisor=exists(L);s.persistentSession=exists(S);s['auto-update']=exists(D+'/auto-update-enabled');s.background=exists(D+'/boot-services-enabled');s.updating=exists('/tmp/infiniti-update-lock');return s;}
 function allowed(k,on,s){if(!action(k,on))return false;if(!on)return true;
- if(k==='permanent')return !s.active&&!s.journal&&!s.supervisor&&!s.armed&&!s.trial&&!s.enabled;
+ if(k==='auto-update')return !s.permanent&&!s.active&&!s.journal&&!s.supervisor&&!s.persistentSession&&!s.armed&&!s.trial&&!s.enabled&&!s.updating;
+ if(k==='permanent')return !s['auto-update']&&!s.updating&&!s.active&&!s.journal&&!s.supervisor&&!s.armed&&!s.trial&&!s.enabled;
  if(k==='smart-return')return s.permanent&&!s.armed&&!s.trial&&!s.enabled;
  if(k==='smart-persistent')return s.permanent&&s['smart-return']&&!s.active&&!s.journal&&!s.supervisor&&!s.persistentSession&&!s.wake&&!s['permanent-wake'];
  if(k==='permanent-wake')return s.permanent&&!s['smart-persistent']&&!s.persistentSession&&!s.wake;
@@ -27,10 +28,16 @@ function serve(){
    if(!v||!same(v.code,code)){fail++;return send(403,{error:'Mã không đúng'});}
    if(busy)return send(409,{error:'Đang xử lý'});
    if(v.op==='status'&&Object.keys(v).length===2){busy=true;return state(function(s){busy=false;send(200,{state:s});});}
+   if(Object.keys(v).length===2&&['backup','restore','rescue','background-off'].indexOf(v.op)>=0){
+     var a={'backup':'personal-backup','restore':'personal-restore','rescue':'rescue','background-off':'background-off'}[v.op],ss=snapshot(fs.existsSync);
+     if(ss.updating)return send(409,{error:'Đang cài cập nhật; không ngắt giữa chừng'});
+     if(v.op==='backup'||v.op==='restore'){if(ss.permanent||ss.active||ss.journal||ss.supervisor||ss.wallpaper||ss.background||ss['auto-update'])return send(409,{error:'Tắt Home và dịch vụ nền trước'});}
+     busy=true;return cp.execFile('/bin/sh',[D+'/legacy-home.sh',a],{maxBuffer:65536},function(e,stdout){state(function(z){busy=false;send(e?409:200,{state:z,error:e?'Chưa hoàn tất; xem nhật ký qua SSH':null,message:e?null:(v.op==='backup'?'Đã tạo bản sao lưu':v.op==='restore'?'Đã phục hồi; mở lại ứng dụng để xem thay đổi':v.op==='rescue'?'Đã thực hiện cứu hộ; xác minh trạng thái Home':'Đã tắt dịch vụ nền')});});});
+   }
    if(v.op!=='set'||Object.keys(v).length!==4||!action(v.key,v.on))return send(400,{error:'Không hỗ trợ thao tác này'});
    if(!allowed(v.key,v.on,snapshot(fs.existsSync)))return send(409,{error:'Xung đột chế độ'});
    if(v.on&&fs.existsSync('/var/luna/preferences/webosbrew_failsafe'))return send(409,{error:'Đang ở chế độ phục hồi an toàn'});
-   busy=true;cp.execFile('/bin/sh',[D+'/legacy-home.sh',action(v.key,v.on)],{timeout:15000,maxBuffer:16384},function(e){state(function(s){busy=false;send(e?409:200,{state:s,error:e?'Lệnh bị chặn hoặc đang phục hồi':null});});});
+   busy=true;cp.execFile('/bin/sh',[D+'/legacy-home.sh',action(v.key,v.on)],{maxBuffer:16384},function(e){state(function(s){busy=false;send(e?409:200,{state:s,error:e?'Lệnh bị chặn hoặc đang phục hồi':null});});});
   });
  });
  server.on('error',function(e){console.error('Không mở được phiên tùy chọn: '+e.message);process.exitCode=1;});

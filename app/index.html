@@ -73,7 +73,7 @@
   <div id="customizePanel" class="hidden" role="dialog" aria-modal="true" aria-label="Cài đặt Designed by Tân Dev">
     <div class="customizeDialog">
       <div class="customizeHead">
-        <div><div class="customizeEyebrow">Designed by Tân Dev</div><strong>Trung tâm tùy chọn</strong></div>
+        <div><div class="customizeEyebrow">Designed by Tân Dev</div><strong>Trung tâm tùy chọn</strong><div id="customizeInstalledVersion">Phiên bản đang cài: 1.8.15</div></div>
         <button id="customizeClose" type="button">Đóng ×</button>
       </div>
       <div class="customizeMain">
@@ -210,7 +210,16 @@
           <div class="homeOptionRow"><button id="homeOptPersistent" type="button" role="switch" aria-checked="false" disabled>Duy trì Home vĩnh viễn: —</button><p>Khôi phục quyền điều khiển Home sau khi thoát hai ứng dụng trên, không cần khởi động lại cho mỗi chu kỳ. Bật trước lần khởi động đầu tiên; cần tắt tự mở khi thức dậy. Tối đa 3 lần trong 10 phút và 8 lần mỗi phiên khởi động; lỗi sẽ ngắt quyền.</p></div>
           <div class="homeOptionRow"><button id="homeOptWake" type="button" role="switch" aria-checked="false" disabled>Tự mở khi thức dậy: —</button><p>Mặc định tắt. Chỉ thử khi quyền Home còn hợp lệ. Không đánh thức TV đang ngủ. Không bật đồng thời với duy trì Home vĩnh viễn.</p></div>
           <div class="homeOptionRow"><button id="homeOptWallpaper" type="button" role="switch" aria-checked="false" disabled>Dịch vụ hình nền: —</button><p>Bật dịch vụ quản lý hình nền qua mạng nội bộ; sử dụng mã riêng tại mục Ảnh và kết nối web. Không cấp quyền điều khiển Home qua mạng.</p></div>
-          <h3>3. Phục hồi an toàn</h3>
+          <div class="homeOptionRow"><button id="homeOptUpdate" type="button" role="switch" aria-checked="false" disabled>Cập nhật tự động: —</button><p>Chỉ nhận bản ổn định từ GitHub; kiểm tra SHA256, không tự cài bản thử nghiệm, không tự khởi động lại. Bật từ lần khởi động tiếp theo khi Home vĩnh viễn đã tắt. Phiên bản hiện tại hiển thị ở đầu trang.</p></div>
+          <h3>3. Sao lưu và phục hồi cá nhân</h3>
+          <p>Sao lưu cấu hình gốc và ảnh nền JPEG trên TV. Không bao gồm toàn bộ ứng dụng, album, tùy chỉnh lưu trong trình duyệt, firmware hay quyền root. Tắt Home vĩnh viễn, hình nền và dịch vụ nền trước. Khi phục hồi, lưu thêm một bản trước khi ghi; có kiểm tra SHA256.</p>
+          <div class="customizeChoice"><button id="homeBackgroundOff" type="button" disabled>Tắt dịch vụ nền</button><button id="homeBackup" type="button" disabled>Tạo bản sao lưu</button><button id="homeRestore" type="button" disabled>Phục hồi bản gần nhất</button></div>
+          <p class="homeOptionCommand">/home/root/lg-tv-vibehack/personal-backups/</p>
+          <h3>4. Chế độ cứu hộ</h3>
+          <div class="customizeChoice"><button id="homeRescue" type="button" disabled>Kích hoạt cứu hộ</button></div>
+          <p>Tắt các cơ chế tự khởi động và cập nhật, phục hồi quyền Home LG, lưu hồ sơ trước khi thay đổi. Không gỡ Homebrew, không xóa ứng dụng, không khởi động lại. Nếu phục hồi chưa hoàn tất, kiểm tra qua SSH.</p>
+          <p class="homeOptionCommand">sh /home/root/lg-tv-vibehack/legacy-home.sh rescue</p>
+          <h3>5. Phục hồi an toàn</h3>
           <p>Nhấn OK hai lần trong 10 giây để xác nhận thay đổi. Bảo vệ mạng và phục hồi khẩn cấp luôn bật. Khi gặp lỗi, tắt khởi động vĩnh viễn hoặc chạy lệnh dưới đây qua SSH rồi kiểm tra trạng thái trước khi khởi động lại.</p>
           <p class="homeOptionCommand">sh /home/root/lg-tv-vibehack/legacy-home.sh permanent-off</p>
           <p class="homeOptionCommand">sh /home/root/lg-tv-vibehack/legacy-home.sh configd-status</p>

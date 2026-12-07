@@ -95,7 +95,7 @@ function recover(){
 function heartbeatFresh(){try{var age=Date.now()-fs.statSync(J+'/heartbeat').mtime.getTime();return age>=0&&age<4000;}catch(e){return false;}}
 function guardian(parent,start,permanent,boot){
   LOG=D+'/configd-home-trial-'+parent+'.log';
-  var watcher=null,stopping=false,busy=false,timer=null,deadline=process.uptime()+180,offset=0,tail='',ready=false,opened=false,owned=false,active=false,started=process.uptime();
+  var watcher=null,stopping=false,busy=false,timer=null,deadline=process.uptime()+180,offset=0,tail='',ready=false,opened=false,owned=false,active=false,started=process.uptime(),nextRead=0;
   function log(s){console.log('Configd: '+s);}
   function stop(reason){if(stopping)return;stopping=true;clearInterval(timer);log('stop: '+reason);
     if(busy)return;finish();
@@ -120,8 +120,10 @@ function guardian(parent,start,permanent,boot){
   }
   function tick(){
     if(stopping)return;
-    if(permanent&&owned){try{fs.writeFileSync('/tmp/infiniti-configd-pulse-'+process.pid,'alive');}catch(x){return stop('guardian pulse failed');}}
     if(busy)return;
+    // A timer firing while Luna is stuck is not forward progress. Let the
+    // independent supervisor expire this pulse if a request never closes.
+    if(permanent&&owned){try{fs.writeFileSync('/tmp/infiniti-configd-pulse-'+process.pid,'alive');}catch(x){return stop('guardian pulse failed');}}
     if(!permanent&&process.uptime()>=deadline)return stop('lease expired (180s)');
     if(permanent&&!exists(P))return stop('permanent mode disabled');
     if(!live(parent,start))return stop(permanent?'supervisor lost':'SSH parent lost');
@@ -139,6 +141,9 @@ function guardian(parent,start,permanent,boot){
     }
     if(permanent){try{if(fs.statSync(LOG).size>4*1024*1024)return stop('log size limit; disarm for review');}catch(e){return stop('log unavailable');}}
     if(!heartbeatFresh()||!exists(D+'/legacy-v8-session')||!exists('/tmp/infiniti-legacy-v8-lock/pid'))return stop('observer lost');
+    // Keep safety checks frequent; avoid spawning luna-send every timer tick.
+    if(process.uptime()<nextRead)return;
+    nextRead=process.uptime()+5;
     busy=true;read(function(e,v){busy=false;if(stopping)return finish();if(e||v!==true)stop('Configd readback lost');});
   }
   process.on('SIGTERM',function(){stop('SIGTERM');});process.on('SIGINT',function(){stop('SIGINT');});process.on('SIGHUP',function(){stop('SIGHUP');});
@@ -154,7 +159,7 @@ function guardian(parent,start,permanent,boot){
     try{var env={};Object.keys(process.env).forEach(function(k){env[k]=process.env[k];});env.INFINITI_CONFIGD_GUARDIAN='1';if(permanent)env.INFINITI_CONFIGD_PERMANENT='1';
       watcher=cp.spawn('/bin/sh',[D+'/legacy-home.sh','watch'],{stdio:'inherit',env:env});
       watcher.on('error',function(e){stop(e);});watcher.on('exit',function(){stop('observer exited');});
-      timer=setInterval(tick,500);tick();
+      timer=setInterval(tick,1000);tick();
     }catch(x){stop(x);}
   });
 }

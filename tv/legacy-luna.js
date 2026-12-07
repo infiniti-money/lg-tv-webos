@@ -6,13 +6,29 @@ var policy=require('./permanent-policy.js');
 var DATA = '/home/root/lg-tv-vibehack', APP = 'com.infinitimoney.tvhome';
 var M = 'luna://com.webos.applicationManager/';
 function luna(uri, payload, callback, binary, timeout) {
-  var p, done = false, timer, chunks = [], size = 0, errText = '';
+  var p, done = false, closed = false, exited = false, delivered = false;
+  var timer, killTimer, resultError, resultReply, chunks = [], size = 0, errText = '';
+  function deliver() {
+    if (!done || !closed || delivered) return;
+    delivered = true;
+    clearTimeout(killTimer);
+    callback(resultError, resultReply);
+  }
   function finish(err, reply) {
     if (done) return;
     done = true;
+    resultError = err; resultReply = reply;
     clearTimeout(timer);
-    if (p) { try { p.kill(); } catch(e) {} }
-    callback(err, reply);
+    chunks = [];
+    if (p && !closed && !exited) {
+      // Only terminate this owned child. A result is not proof its pipes closed.
+      try { p.kill('SIGTERM'); } catch(e) {}
+      killTimer = setTimeout(function(){
+        if (!closed && !exited) { try { p.kill('SIGKILL'); } catch(e) {} }
+      },250);
+    }
+    if (!p) closed = true;
+    deliver();
   }
   try {
     p = cp.spawn(binary || '/usr/bin/luna-send', ['-n','1','-f',uri,JSON.stringify(payload)]);
@@ -20,8 +36,10 @@ function luna(uri, payload, callback, binary, timeout) {
   // Keep p.stdin open. EOF causes the legacy luna-send to exit before reply.
   p.stdin.on('error', function(){});
   p.on('error', function(e){finish(e);});
+  p.on('exit', function(){exited = true;clearTimeout(killTimer);});
   p.stderr.on('data', function(d){errText = (errText + String(d)).slice(-500);});
   p.stdout.on('data', function(d){
+    if (done) return;
     size += d.length;
     if (size > 4*1024*1024) { finish(new Error('oversized Luna reply')); return; }
     chunks.push(d);
@@ -32,7 +50,11 @@ function luna(uri, payload, callback, binary, timeout) {
     }
     finish(null, reply);
   });
-  p.on('close', function(){finish(new Error('Luna exited without affirmative JSON: ' + errText));});
+  p.on('close', function(){
+    closed = true;clearTimeout(killTimer);
+    if (!done) finish(new Error('Luna exited without affirmative JSON: ' + errText));
+    else deliver();
+  });
   timer = setTimeout(function(){finish(new Error('Luna timeout'));}, timeout || 8000);
 }
 function exists(p){return fs.existsSync(p);}

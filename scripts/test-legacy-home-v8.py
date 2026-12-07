@@ -266,5 +266,28 @@ class LegacyTests(unittest.TestCase):
         self.assertIn('sync-enabled &', source)
         self.assertIn('foreground and render confirmed', source)
 
+class PermanentWakeTests(unittest.TestCase):
+    def test_confirmed_wake(self):
+        w = legacy.WakeTransition()
+        self.assertFalse(w.sample('Standby', 1))
+        self.assertFalse(w.sample('Standby', 3))
+        self.assertFalse(w.sample('Active', 5))
+        self.assertTrue(w.sample('Active', 7))
+        self.assertFalse(w.sample('Active', 9))
+    def test_gap_unknown_and_screen_off(self):
+        for state in (None, 'Screen Off'):
+            w = legacy.WakeTransition()
+            w.sample('Standby', 1)
+            w.sample('Standby', 3)
+            w.sample(state, 4)
+            self.assertFalse(w.sample('Active', 5))
+            self.assertFalse(w.sample('Active', 7))
+        w = legacy.WakeTransition()
+        w.sample('Standby', 1)
+        w.sample('Standby', 3)
+        self.assertFalse(w.sample('Active', 20))
+        self.assertFalse(w.sample('Active', 22))
+        self.assertEqual(legacy.foreground_failures(2, 'wake', 43 << 8), 2)
+
 if __name__ == '__main__':
     unittest.main()

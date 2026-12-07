@@ -27,7 +27,7 @@ for item in /tmp/lg-tv-vibehack.log /tmp/infiniti-homekey.log /tmp/infiniti-home
 done
 
 [ ! -f "$D/boot-audit.js" ] || /usr/bin/node "$D/boot-audit.js" RECOVERY_INTENT || echo 'BOOT_AUDIT_UNAVAILABLE: recovery intent not persisted' >&2
-rm -f "$D/configd-permanent-enabled" || FAIL=1
+rm -f "$D/configd-permanent-enabled" "$D/legacy-v8-smart-return" "$D/legacy-v8-permanent-wake" || FAIL=1
 sync
 if [ -d "$D/configd-home-transaction" ]; then
   if ! /usr/bin/node "$D/configd-home.js" recover; then

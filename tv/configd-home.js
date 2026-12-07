@@ -135,13 +135,13 @@ function guardian(parent,start,permanent,boot){
       if(process.uptime()-started>(permanent?125:20))return stop('observer readiness timeout');
       if(!ready||!opened||!heartbeatFresh()||!exists('/tmp/infiniti-legacy-v8-lock/pid'))return;
       busy=true;
-      function activateLease(){
+      var activateLease=function(){
       if(stopping){busy=false;return finish();}
       write(true,function(e){busy=false;if(stopping)return finish();
         if(e)return stop('activation failed: '+e);
         try{save(ACTIVE,'verified readback');syncDir(J);active=true;log(permanent?'disableHome=true; permanent lease active':'disableHome=true; lease active (max 180s)');}catch(x){stop(x);}
       });
-      }
+      };
       if(!permanent){activateLease();return;}
       require('./network-safe-probe.js').sample(function(e,n){
         if(stopping){busy=false;return finish();}

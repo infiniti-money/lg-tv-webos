@@ -87,12 +87,25 @@ function capture(self){
   p.method='HOMEBREW_SERVICE';p.wrapper=wrapper;p.service=service;p.hub=hub;return p;
 }
 function validProof(p){return !!(p&&c.validBoot(p.boot)&&p.boot===c.bootId()&&typeof p.pid==='number'&&p.pid>1&&p.pid%1===0&&typeof p.start==='string'&&/^\d+$/.test(p.start)&&p.owner&&p.owner.pid===p.pid&&p.owner.start===p.start&&p.marker&&p.lock&&p.failsafe&&(p.method==='FD200'||p.method==='HOMEBREW_SERVICE'));}
+// BusyBox can restore the startup shell's FD200 after run-parts returns.
+// Only the captured startup owner may do so, and only to the original lock inode.
+// Never allow descriptor inheritance by capture, worker or service ancestors.
+function serviceOwnerFdMatches(p){
+  var state=fdState(p.pid);
+  if(state==='absent')return true;
+  if(state!=='present')return false;
+  try{
+    var fd=fs.statSync('/proc/'+p.pid+'/fd/200');
+    return fd.isFile()&&fd.dev===p.lock.dev&&fd.ino===p.lock.ino&&fd.uid===process.getuid()&&
+      (absent(HBLOCK)||sameMarker(p.lock,marker(HBLOCK)));
+  }catch(e){return false;}
+}
 function ownerMatches(p,owner){
   if(!sameProc(p.owner,owner))return false;
   if(p.method==='FD200')return !exists(HBLOCK)||ownsLock(p.pid);
   var w=p.wrapper&&proc(p.wrapper.pid),s=p.service&&proc(p.service.pid),h=p.hub&&proc(p.hub.pid);
   return sameProc(p.wrapper,w)&&sameProc(p.service,s)&&sameProc(p.hub,h)&&serviceChain(owner,w,s,h)&&
-    !hasFd(owner.pid)&&!hasFd(w.pid)&&!hasFd(s.pid)&&!hasFd(h.pid);
+    serviceOwnerFdMatches(p)&&!hasFd(w.pid)&&!hasFd(s.pid)&&!hasFd(h.pid);
 }
 function initialProof(p){
   return validProof(p)&&sameMarker(p.marker,marker(MARK))&&sameMarker(p.lock,marker(HBLOCK))&&sameMarker(p.failsafe,marker(FAIL))&&
@@ -100,7 +113,7 @@ function initialProof(p){
 }
 function lifecycle(p){
   var r={hard:[],wait:[]};
-  if(!validProof(p)||!sameMarker(p.marker,marker(MARK))){r.hard.push('HOME_BREW_BOOT_PROOF_INVALID');return r;}
+  if(hasFd(process.pid)||!validProof(p)||!sameMarker(p.marker,marker(MARK))){r.hard.push('HOME_BREW_BOOT_PROOF_INVALID');return r;}
   if(!absent(HBLOCK)&&(!sameMarker(p.lock,marker(HBLOCK))||p.lockClearSeen)){r.hard.push('HOME_BREW_STARTUP_LOCK_CHANGED');return r;}
   if(absent(HBLOCK))p.lockClearSeen=true;
   if(!absent(FAIL)&&(!sameMarker(p.failsafe,marker(FAIL))||p.clearSeen)){r.hard.push('HOME_BREW_FAILSAFE_CHANGED');return r;}

@@ -1,3 +1,7 @@
+# v1.8.11 — BusyBox FD200 Synchronization (ứng viên)
+
+[Xem ghi chú](RELEASE_NOTES_v1.8.11.md). Chưa nghiệm thu TV.
+
 # v1.8.10 — Persistent Boot Audit (ứng viên)
 
 [Xem ghi chú](RELEASE_NOTES_v1.8.10.md). Chưa nghiệm thu TV.

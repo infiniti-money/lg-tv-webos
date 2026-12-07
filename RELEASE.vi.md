@@ -1,3 +1,7 @@
+# v1.8.14 — Smart Return Handoff Fix (ứng viên)
+
+[Chi tiết](RELEASE_NOTES_v1.8.14.md). Sửa handoff race; chưa nghiệm thu TV.
+
 # v1.8.13 — Smart Return Professional (ứng viên)
 
 [Chi tiết](RELEASE_NOTES_v1.8.13.md). Chưa nghiệm thu TV.

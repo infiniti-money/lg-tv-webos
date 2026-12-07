@@ -10,6 +10,8 @@ var source=fs.readFileSync('tv/configd-supervisor.js','utf8');
 source=source.replace(/process\.getuid\(\)!==0/g,'false');
 write(data+'/configd-supervisor.js',source);
 write(data+'/configd-permanent-enabled','armed');
+write(data+'/network-safe-policy.js',fs.readFileSync('tv/network-safe-policy.js','utf8'));
+write(data+'/network-safe-probe.js',"exports.sample=function(cb){cb(null,{powered:true,connected:true});};");
 write(data+'/legacy-luna.js',"exports.luna=function(u,p,cb){cb(null,{state:'Active',appId:'test.app'});};");
 write(data+'/configd-home.js',"var fs=require('fs');exports.bootId=function(){return fs.readFileSync('/proc/sys/kernel/random/boot_id','utf8').trim();};exports.validBoot=function(b){return /^[0-9a-f-]{36}$/.test(b);};exports.identity=function(p){return '1';};exports.preflight=function(){return {hard:[],wait:[]};};exports.read=function(cb){cb(null,false);};if(require.main===module){if(fs.existsSync("+JSON.stringify(flag)+")||fs.existsSync("+JSON.stringify(mark+'.lock')+")){fs.writeFileSync("+JSON.stringify(early)+",'bad');process.exit(1);}fs.writeFileSync("+JSON.stringify(guard)+",'ok');}");
 write(hook,'#!/bin/sh\n"'+process.execPath+'" "'+data+'/configd-supervisor.js" capture-hook >> "'+log+'" 2>&1 </dev/null\nexit $?\n',448);

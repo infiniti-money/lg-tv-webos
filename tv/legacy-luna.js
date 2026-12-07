@@ -328,7 +328,7 @@ function run(action) {
     redirectFromForeground(mode,function(cb){luna(M+'getForegroundAppInfo',{},cb,null,1000);},
       renderSession,allowed,function(e){if(e)fail(e);},function(s){console.log(s);});
   } else if(action==='wake-watch'){
-    if(!allowed('watch')||!exists(DATA+'/configd-permanent-enabled')||!exists(DATA+'/configd-home-transaction/active'))return fail('permanent wake disabled');
+    if(!allowed('watch')||!exists(DATA+'/legacy-v8-wake')||!exists(DATA+'/configd-permanent-enabled')||!exists(DATA+'/configd-home-transaction/active'))return fail('permanent wake disabled');
     sampleReady(function(ok){if(!ok)return fail('wake power/foreground not ready');renderSession('watch',false,function(e){if(e)fail(e);});});
   } else if(action==='wake-enabled'){
     if(!allowed('enabled') || !exists(DATA+'/legacy-v8-wake'))return fail('wake disabled');

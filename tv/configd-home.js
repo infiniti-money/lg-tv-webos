@@ -92,10 +92,11 @@ function recover(){
     finish(0);
   });
 }
+function foregroundSafe(cb){luna('luna://com.webos.applicationManager/getForegroundAppInfo',{},function(e,r){cb(!e&&r&&!require('./network-safe-policy.js').protectedForeground(r.appId));},null,1000);}
 function heartbeatFresh(){try{var age=Date.now()-fs.statSync(J+'/heartbeat').mtime.getTime();return age>=0&&age<4000;}catch(e){return false;}}
 function guardian(parent,start,permanent,boot){
   LOG=D+'/configd-home-trial-'+parent+'.log';
-  var watcher=null,stopping=false,busy=false,timer=null,deadline=process.uptime()+180,offset=0,tail='',ready=false,opened=false,owned=false,active=false,started=process.uptime(),nextRead=0;
+  var watcher=null,stopping=false,busy=false,timer=null,deadline=process.uptime()+180,offset=0,tail='',ready=false,opened=false,owned=false,active=false,started=process.uptime(),nextRead=0,networkBaseline=null,networkFailures=0;
   function log(s){console.log('Configd: '+s);}
   function stop(reason){if(stopping)return;stopping=true;clearInterval(timer);log('stop: '+reason);
     if(busy)return;finish();
@@ -134,9 +135,24 @@ function guardian(parent,start,permanent,boot){
     if(!active){
       if(process.uptime()-started>(permanent?125:20))return stop('observer readiness timeout');
       if(!ready||!opened||!heartbeatFresh()||!exists('/tmp/infiniti-legacy-v8-lock/pid'))return;
-      busy=true;write(true,function(e){busy=false;if(stopping)return finish();
+      busy=true;
+      var activateLease=function(){
+      if(stopping){busy=false;return finish();}
+      write(true,function(e){busy=false;if(stopping)return finish();
         if(e)return stop('activation failed: '+e);
         try{save(ACTIVE,'verified readback');syncDir(J);active=true;log(permanent?'disableHome=true; permanent lease active':'disableHome=true; lease active (max 180s)');}catch(x){stop(x);}
+      });
+      };
+      if(!permanent){activateLease();return;}
+      require('./network-safe-probe.js').sample(function(e,n){
+        if(stopping){busy=false;return finish();}
+        if(e){busy=false;return stop('network baseline unavailable');}
+        networkBaseline=n;
+        foregroundSafe(function(ok){
+          if(stopping){busy=false;return finish();}
+          if(!ok||!exists(P)||!live(parent,start)||exists(J+'/stop')||exists('/var/luna/preferences/webosbrew_failsafe')||!heartbeatFresh()){busy=false;return stop('activation safety changed');}
+          activateLease();
+        });
       });return;
     }
     if(permanent){try{if(fs.statSync(LOG).size>4*1024*1024)return stop('log size limit; disarm for review');}catch(e){return stop('log unavailable');}}
@@ -144,7 +160,17 @@ function guardian(parent,start,permanent,boot){
     // Keep safety checks frequent; avoid spawning luna-send every timer tick.
     if(process.uptime()<nextRead)return;
     nextRead=process.uptime()+5;
-    busy=true;read(function(e,v){busy=false;if(stopping)return finish();if(e||v!==true)stop('Configd readback lost');});
+    busy=true;read(function(e,v){
+      if(stopping){busy=false;return finish();}
+      if(e||v!==true){busy=false;return stop('Configd readback lost');}
+      if(!permanent){busy=false;return;}
+      require('./network-safe-probe.js').sample(function(ne,n){
+        busy=false;if(stopping)return finish();
+        if(ne||require('./network-safe-policy.js').degraded(networkBaseline,n))networkFailures++;else {networkFailures=0;networkBaseline.powered=networkBaseline.powered||n.powered;networkBaseline.connected=networkBaseline.connected||n.connected;}
+        if(networkFailures>=2)return stop('network degradation; restore owned Configd');
+        busy=true;foregroundSafe(function(ok){busy=false;if(stopping)return finish();if(!ok)stop('system UI protected; restore owned Configd');});
+      });
+    });
   }
   process.on('SIGTERM',function(){stop('SIGTERM');});process.on('SIGINT',function(){stop('SIGINT');});process.on('SIGHUP',function(){stop('SIGHUP');});
   var reasons=guardianCheck(parent,start,permanent,boot);

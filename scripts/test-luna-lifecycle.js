@@ -8,7 +8,7 @@ function load(spawn,schedule,cancel){
   var mod={exports:{}};
   vm.runInNewContext(source,{module:mod,Buffer:Buffer,console:console,
     setTimeout:schedule||setTimeout,clearTimeout:cancel||clearTimeout,
-    require:function(n){if(n==='child_process')return {spawn:spawn};if(n==='./permanent-policy.js')return policy;return require(n);}});
+    require:function(n){if(n==='child_process')return {spawn:spawn};if(n==='./permanent-policy.js')return policy;if(n==='./network-safe-policy.js')return require('../tv/network-safe-policy.js');return require(n);}});
   return mod.exports;
 }
 function fixture(){

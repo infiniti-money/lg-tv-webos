@@ -150,7 +150,15 @@ function probeReadiness(cb){
       luna('luna://com.webos.applicationManager/getForegroundAppInfo',{},function(e3,fg){
         var latest=c.preflight(true),life=lifecycle(proof);latest.hard=latest.hard.concat(life.hard);latest.wait=latest.wait.concat(life.wait);if(stopping)latest.hard.push('SUPERVISOR_STOPPING');
         if(e3||!fg||typeof fg.appId!=='string'||!fg.appId.trim()||fg.appId.toUpperCase()==='UNKNOWN')latest.wait.push('FOREGROUND_NOT_READY');
-        cb(latest);
+        if(latest.hard.length||latest.wait.length)return cb(latest);
+        if(require('./network-safe-policy.js').protectedForeground(fg.appId)){latest.wait.push('SYSTEM_UI_PROTECTED');return cb(latest);}
+        require('./network-safe-probe.js').sample(function(e4){
+          var final=c.preflight(true), current=lifecycle(proof);
+          final.hard=final.hard.concat(current.hard);final.wait=final.wait.concat(current.wait);
+          if(stopping)final.hard.push('SUPERVISOR_STOPPING');
+          if(e4)final.wait.push('NETWORK_STATE_UNVERIFIED');
+          cb(final);
+        });
       },null,2000);
     },null,2000);
   });

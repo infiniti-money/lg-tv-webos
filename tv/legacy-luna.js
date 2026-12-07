@@ -2,7 +2,7 @@
 /* Node 0.12 / ES5. Python on LG lacks json and fcntl. */
 'use strict';
 var fs = require('fs'), cp = require('child_process'), http = require('http'), crypto = require('crypto');
-var policy=require('./permanent-policy.js');
+var policy=require('./permanent-policy.js'), networkPolicy=require('./network-safe-policy.js');
 var DATA = '/home/root/lg-tv-vibehack', APP = 'com.infinitimoney.tvhome';
 var M = 'luna://com.webos.applicationManager/';
 function luna(uri, payload, callback, binary, timeout) {
@@ -160,22 +160,34 @@ function renderSession(mode, closeFirst, callback, options) {
   timer=setTimeout(function(){finish(new Error('render/foreground timeout; no automatic retry'));},options.deadline||18000);
   server.listen(0,'127.0.0.1',function(){
     if(done)return;
-    function launch(){
+    function protect(next){
       if(done || !allowed(mode))return finish(new Error('launch canceled'));
+      if(mode!=='watch')return next();
+      luna(M+'getForegroundAppInfo',{},function(e,r){
+        if(done || !allowed(mode))return finish(new Error('launch canceled'));
+        if(e || !r || networkPolicy.protectedForeground(r.appId))return finish(new Error('SYSTEM_UI_PROTECTED'));
+        next();
+      },null,1000);
+    }
+    function launch(){
+      protect(function(){
       luna(M+'launch',{id:APP,params:{infinitiRenderToken:token,infinitiRenderPort:server.address().port,infinitiResident:options.resident===true}},function(e){
         if(done)return;
         if(e)return finish(e);
         launchOK=true;check();complete();
         if(!done)poll=setInterval(check,350);
       },null,options.launchTimeout||4000);
+      });
     }
     if(closeFirst){
+      protect(function(){
       // Keep the known-working close/relaunch on physical Home, but shorten the delay.
       luna(M+'closeByAppId',{id:APP},function(e){
         if(done)return;
         if(e)console.log('close: '+e.message);
         setTimeout(launch, !e && exists(DATA+'/legacy-v8-ribbon') && exists(DATA+'/legacy-v8-fast') ? 50 : 150);
       },null,1500);
+      });
     }else launch();
   });
 }
@@ -188,6 +200,7 @@ function redirectHome(mode, session, guard, callback, report) {
   report('Home fast relaunch: no close');
   session(mode,false,function(e){
     if(!e)return callback(null);
+    if(e.message==='SYSTEM_UI_PROTECTED')return callback(e);
     if(!guard(mode))return callback(new Error('launch canceled'));
     report('Home fast relaunch fallback: '+e.message);
     session(mode,true,callback);
@@ -224,6 +237,7 @@ function resident(mode, probe, config, session, guard, callback, report) {
       report('Smart HOME: resident no-close, foreground='+r.appId);
       session(mode,false,function(err){
         if(!err)return callback(null);
+        if(err.message==='SYSTEM_UI_PROTECTED')return callback(err);
         if(!guard(mode))return callback(new Error('launch canceled'));
         // Recheck lease after timeout; never treat missing ACK as success.
         config(function(e3,active){
@@ -314,7 +328,7 @@ function run(action) {
     redirectFromForeground(mode,function(cb){luna(M+'getForegroundAppInfo',{},cb,null,1000);},
       renderSession,allowed,function(e){if(e)fail(e);},function(s){console.log(s);});
   } else if(action==='wake-watch'){
-    if(!allowed('watch')||!exists(DATA+'/configd-permanent-enabled')||!exists(DATA+'/configd-home-transaction/active'))return fail('permanent wake disabled');
+    if(!allowed('watch')||!exists(DATA+'/legacy-v8-wake')||!exists(DATA+'/configd-permanent-enabled')||!exists(DATA+'/configd-home-transaction/active'))return fail('permanent wake disabled');
     sampleReady(function(ok){if(!ok)return fail('wake power/foreground not ready');renderSession('watch',false,function(e){if(e)fail(e);});});
   } else if(action==='wake-enabled'){
     if(!allowed('enabled') || !exists(DATA+'/legacy-v8-wake'))return fail('wake disabled');

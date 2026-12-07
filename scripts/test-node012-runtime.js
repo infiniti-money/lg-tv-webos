@@ -13,6 +13,7 @@ require('./test-boot-audit.js');
 require('./test-boot-audit-flow.js');
 require('./test-network-safe-policy.js');
 require('./test-network-safe-launch.js');
+require('./test-permanent-monitor.js');
 require('./test-configd-home.js');
 require('./test-permanent-home.js');
 require('./test-permanent-recovery.js');

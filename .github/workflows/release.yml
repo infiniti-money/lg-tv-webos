@@ -66,6 +66,8 @@ jobs:
           node scripts/test-glasshouse-lifecycle.js
           python3 scripts/test-tv-service-wake.py
           python3 scripts/test-legacy-home-v8.py
+          bash -n scripts/permanent-monitor.sh
+          node scripts/test-permanent-monitor.js
           node scripts/test-legacy-luna.js
           node scripts/test-luna-lifecycle.js
           node scripts/test-guardian-progress.js

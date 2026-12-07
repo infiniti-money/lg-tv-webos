@@ -1,3 +1,7 @@
+# v1.8.9 — Network Safe Boot (ứng viên)
+
+[Xem ghi chú](RELEASE_NOTES_v1.8.9.md). Chưa nghiệm thu TV.
+
 # v1.8.8 — Adaptive Boot Provenance (ứng viên)
 
 [Xem ghi chú](RELEASE_NOTES_v1.8.8.md). Chưa nghiệm thu TV.

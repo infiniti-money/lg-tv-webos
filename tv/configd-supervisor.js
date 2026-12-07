@@ -153,8 +153,11 @@ function probeReadiness(cb){
         if(latest.hard.length||latest.wait.length)return cb(latest);
         if(require('./network-safe-policy.js').protectedForeground(fg.appId)){latest.wait.push('SYSTEM_UI_PROTECTED');return cb(latest);}
         require('./network-safe-probe.js').sample(function(e4){
-          if(e4)latest.wait.push('NETWORK_STATE_UNVERIFIED');
-          cb(latest);
+          var final=c.preflight(true), current=lifecycle(proof);
+          final.hard=final.hard.concat(current.hard);final.wait=final.wait.concat(current.wait);
+          if(stopping)final.hard.push('SUPERVISOR_STOPPING');
+          if(e4)final.wait.push('NETWORK_STATE_UNVERIFIED');
+          cb(final);
         });
       },null,2000);
     },null,2000);

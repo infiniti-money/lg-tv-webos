@@ -92,6 +92,7 @@ function recover(){
     finish(0);
   });
 }
+function foregroundSafe(cb){luna('luna://com.webos.applicationManager/getForegroundAppInfo',{},function(e,r){cb(!e&&r&&!require('./network-safe-policy.js').protectedForeground(r.appId));},null,1000);}
 function heartbeatFresh(){try{var age=Date.now()-fs.statSync(J+'/heartbeat').mtime.getTime();return age>=0&&age<4000;}catch(e){return false;}}
 function guardian(parent,start,permanent,boot){
   LOG=D+'/configd-home-trial-'+parent+'.log';
@@ -146,7 +147,12 @@ function guardian(parent,start,permanent,boot){
       require('./network-safe-probe.js').sample(function(e,n){
         if(stopping){busy=false;return finish();}
         if(e){busy=false;return stop('network baseline unavailable');}
-        networkBaseline=n;activateLease();
+        networkBaseline=n;
+        foregroundSafe(function(ok){
+          if(stopping){busy=false;return finish();}
+          if(!ok||!exists(P)||!live(parent,start)||exists(J+'/stop')||exists('/var/luna/preferences/webosbrew_failsafe')||!heartbeatFresh()){busy=false;return stop('activation safety changed');}
+          activateLease();
+        });
       });return;
     }
     if(permanent){try{if(fs.statSync(LOG).size>4*1024*1024)return stop('log size limit; disarm for review');}catch(e){return stop('log unavailable');}}
@@ -160,8 +166,9 @@ function guardian(parent,start,permanent,boot){
       if(!permanent){busy=false;return;}
       require('./network-safe-probe.js').sample(function(ne,n){
         busy=false;if(stopping)return finish();
-        if(ne||require('./network-safe-policy.js').degraded(networkBaseline,n))networkFailures++;else networkFailures=0;
+        if(ne||require('./network-safe-policy.js').degraded(networkBaseline,n))networkFailures++;else {networkFailures=0;networkBaseline.powered=networkBaseline.powered||n.powered;networkBaseline.connected=networkBaseline.connected||n.connected;}
         if(networkFailures>=2)return stop('network degradation; restore owned Configd');
+        busy=true;foregroundSafe(function(ok){busy=false;if(stopping)return finish();if(!ok)stop('system UI protected; restore owned Configd');});
       });
     });
   }

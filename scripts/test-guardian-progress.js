@@ -31,6 +31,7 @@ vm.runInNewContext(source+'\nmodule.exports.fixtureGuardian=guardian;',{
   if(n==='./network-safe-policy.js')return require('../tv/network-safe-policy.js');
   if(n==='child_process')return {spawn:function(){present[J+'/heartbeat']=present[D+'/legacy-v8-session']=present['/tmp/infiniti-legacy-v8-lock/pid']=true;return child;}};
   if(n==='./legacy-luna.js')return {luna:function(uri,p,cb){
+   if(uri.indexOf('getForegroundAppInfo')>=0)return cb(null,{appId:'com.infinitimoney.tvhome'});
    if(uri.indexOf('setConfigs')>=0){value=p.configs[K];return cb(null,{});}
    reads++;if(hold){pending=cb;return;}var r={configs:{}};r.configs[K]=value;cb(null,r);
   }};throw Error(n);

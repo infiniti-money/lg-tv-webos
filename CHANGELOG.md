@@ -1,3 +1,7 @@
+# v1.8.13 — Smart Return Professional (ứng viên)
+
+[Chi tiết](RELEASE_NOTES_v1.8.13.md). Chưa nghiệm thu TV.
+
 # v1.8.12 — System UI Protection Refinement (ứng viên)
 
 - [Chi tiết](RELEASE_NOTES_v1.8.12.md); [bằng chứng TV v1.8.11](docs/hardware-acceptance-v1.8.11.vi.md).

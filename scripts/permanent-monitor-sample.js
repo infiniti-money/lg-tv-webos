@@ -28,7 +28,7 @@ function run(){
     var x={type:'sample',utc:new Date().toISOString(),elapsedSeconds:Math.round(t-started),gapSeconds:Math.round(gap*100)/100,
       sameBoot:c.validBoot(boot)&&c.bootId()===boot,cpuPct:percent(prev,nowCpu),memAvailableKiB:mem?Number(mem[1]):null,
       disableHome:null,journal:fs.existsSync(J),active:fs.existsSync(J+'/active'),permanent:fs.existsSync(D+'/configd-permanent-enabled'),
-      wake:fs.existsSync(D+'/legacy-v8-wake'),guardianAlive:false,heartbeatFresh:false,wifiPowered:null,wifiConnected:null};
+      wake:fs.existsSync(D+'/legacy-v8-wake')||fs.existsSync(D+'/legacy-v8-permanent-wake'),guardianAlive:false,heartbeatFresh:false,wifiPowered:null,wifiConnected:null};
     prev=nowCpu;
     try{var j=JSON.parse(read(J+'/journal.json')),a=age(J+'/heartbeat');
       x.guardianAlive=!!(c.valid(j)&&j.permanent===true&&j.boot===boot&&c.live(j.pid,j.start));

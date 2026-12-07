@@ -122,6 +122,7 @@ function waitReady(guard,sample,callback,options) {
 // A per-launch challenge, available only on the TV loopback interface.
 function renderSession(mode, closeFirst, callback, options) {
   options=options||{};
+  function permitted(){return mode==='smart'?typeof options.guard==='function'&&options.guard():allowed(mode);}
   var token=crypto.randomBytes(24).toString('hex'), server, timer, poll, done=false;
   var rendered=false, foreground=false, launchOK=false, checking=false, start=process.uptime();
   function finish(e){
@@ -137,7 +138,7 @@ function renderSession(mode, closeFirst, callback, options) {
   }
   function check(){
     if(done || checking)return;
-    if(!allowed(mode))return finish(new Error('launch canceled'));
+    if(!permitted())return finish(new Error('launch canceled'));
     checking=true;
     luna(M+'getForegroundAppInfo',{},function(e,r){
       checking=false;if(done)return;
@@ -147,7 +148,7 @@ function renderSession(mode, closeFirst, callback, options) {
   server=http.createServer(function(req,res){
     // No CORS grant, no filesystem, no commands, no arbitrary URL.
     var match=/^\/render\/([a-f0-9]{48})\/([0-9]{1,4})$/.exec(req.url||'');
-    if(req.method!=='GET' || !match || match[1]!==token || !allowed(mode)){
+    if(req.method!=='GET' || !match || match[1]!==token || !permitted()){
       res.writeHead(404,{'Connection':'close'});res.end();return;
     }
     rendered=true;
@@ -161,10 +162,11 @@ function renderSession(mode, closeFirst, callback, options) {
   server.listen(0,'127.0.0.1',function(){
     if(done)return;
     function protect(next){
-      if(done || !allowed(mode))return finish(new Error('launch canceled'));
+      if(done || !permitted())return finish(new Error('launch canceled'));
+      if(mode==='smart')return options.preLaunch(function(e){if(done)return;if(e||!permitted())return finish(e||Error('smart launch canceled'));next();});
       if(mode!=='watch')return next();
       luna(M+'getForegroundAppInfo',{},function(e,r){
-        if(done || !allowed(mode))return finish(new Error('launch canceled'));
+        if(done || !permitted())return finish(new Error('launch canceled'));
         if(e || !r || networkPolicy.protectedForeground(r.appId)){
           var blocked=new Error('SYSTEM_UI_PROTECTED');
           blocked.protectedSkip=!e&&!!r&&networkPolicy.knownProtectedForeground(r.appId);
@@ -280,6 +282,11 @@ function syncCatalog(mode) {
     timer=setTimeout(function(){try{child.kill();}catch(e){}},50000);
   }catch(e){finish();}
 }
+function smartRender(guard,expected,cb){
+  var g=require('./smart-launch-guard.js');
+  if(!guard())return cb(Error('smart launch canceled'));
+  renderSession('smart',false,cb,{guard:guard,preLaunch:function(next){g.check(guard,expected,next);},resident:true,deadline:10000});
+}
 var SYSTEM_UI_SKIP_EXIT=42;
 function fail(e,allowSkip){
   console.error(String(e));
@@ -297,12 +304,12 @@ function run(action) {
       if(action==='catalog' && !Array.isArray(r.apps)) return fail('listApps missing apps array');
       console.log(JSON.stringify(r));
     },null,action==='catalog'?20000:8000);
-  } else if(action==='power'){
+  } else if(action==='power'||action==='power-permanent'){
     luna('luna://com.webos.service.tvpower/power/getPowerState',{},function(e,r){
       if(e) return fail(e);
       var state=r.state;
       process.exitCode=state==='Active'?0:(
-        ['Standby','Active Standby','Suspend','Screen Off'].indexOf(state)!==-1?3:1);
+        (action==='power-permanent'?['Standby','Active Standby','Suspend']:['Standby','Active Standby','Suspend','Screen Off']).indexOf(state)!==-1?3:1);
     },null,1200);
   } else if(/^sync-(watch|trial|enabled)$/.test(action)){
     syncCatalog(action.slice(5));
@@ -336,12 +343,13 @@ function run(action) {
     redirectFromForeground(mode,function(cb){luna(M+'getForegroundAppInfo',{},cb,null,1000);},
       renderSession,allowed,function(e){if(e)fail(e,mode==='watch');},function(s){console.log(s);});
   } else if(action==='wake-watch'){
-    if(!allowed('watch')||!exists(DATA+'/legacy-v8-wake')||!exists(DATA+'/configd-permanent-enabled')||!exists(DATA+'/configd-home-transaction/active'))return fail('permanent wake disabled');
-    sampleReady(function(ok){if(!ok)return fail('wake power/foreground not ready');renderSession('watch',false,function(e){if(e)fail(e,true);});});
+    var wakeGuard=require('./smart-launch-guard.js').lease;
+    if(!wakeGuard()){process.exitCode=43;return;}
+    smartRender(wakeGuard,true,function(e){if(e){console.log('Permanent wake canceled: '+e.message);process.exitCode=43;}});
   } else if(action==='wake-enabled'){
     if(!allowed('enabled') || !exists(DATA+'/legacy-v8-wake'))return fail('wake disabled');
     renderSession('enabled',false,function(e){if(e)fail(e);});
   } else { fail('Unknown V8 helper action'); }
 }
 if(require.main===module) run(process.argv[2]||'');
-module.exports={luna:luna,waitReady:waitReady,redirectHome:redirectHome,redirectFromForeground:redirectFromForeground,resident:resident};
+module.exports={luna:luna,waitReady:waitReady,redirectHome:redirectHome,redirectFromForeground:redirectFromForeground,resident:resident,smartRender:smartRender};

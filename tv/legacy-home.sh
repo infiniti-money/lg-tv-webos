@@ -33,7 +33,7 @@ case "${1:-status}" in
     no_input_hook || { echo 'Input Hook conflict'; exit 1; }
     [ ! -e "$D/configd-home-transaction" ] && [ ! -e /tmp/infiniti-configd-supervisor.lock ] && [ ! -e /tmp/infiniti-legacy-v8-lock ] && [ ! -e /tmp/infiniti-update-lock ] && [ ! -e "$D/auto-update-enabled" ] || { echo 'Stop active modes/update; recover first'; exit 1; }
     for f in session armed trial enabled; do [ ! -e "$D/legacy-v8-$f" ] || { echo 'Disable legacy boot/watch first'; exit 1; }; done
-    [ -f "$D/legacy-v8-ribbon" ] && [ -f "$D/legacy-v8-fast" ] && [ -f "$D/configd-supervisor.js" ] || { echo 'Select ribbon-on and fast-on; install v1.8.12 tools'; exit 1; }
+    [ -f "$D/legacy-v8-ribbon" ] && [ -f "$D/legacy-v8-fast" ] && [ -f "$D/configd-supervisor.js" ] || { echo 'Select ribbon-on and fast-on; install v1.8.13 tools'; exit 1; }
     /usr/bin/node -e "require('$D/configd-home.js').read(function(e,v){if(e||v!==false)process.exit(1);})"
     [ ! -e "$PI" ] || grep -qx '# Infiniti Configd supervisor hook' "$PI" || { echo 'Unknown hook; refusing overwrite'; exit 1; }
     audit_control ARM_INTENT
@@ -56,6 +56,7 @@ HOOK
     echo 'Permanent Configd armed for NEXT boot only; experimental, recover-disarm on stale journal.'
     ;;
   permanent-off)
+    rm -f "$D/legacy-v8-smart-return" "$D/legacy-v8-permanent-wake"
     audit_control DISARM_REQUEST
     rm -f "$P"
     sync
@@ -68,7 +69,7 @@ HOOK
     ;;
   status)
     [ ! -d "$D/configd-home-transaction" ] || echo 'Configd journal exists; use configd-status/recover'
-    for f in session armed trial enabled wake wallpaper ribbon fast; do
+    for f in session armed trial enabled wake permanent-wake smart-return wallpaper ribbon fast; do
       if [ -f "$D/legacy-v8-$f" ]; then echo "$f: ON"; else echo "$f: OFF"; fi
     done
     [ ! -f /tmp/infiniti-legacy-v8.log ] || tail -n 15 /tmp/infiniti-legacy-v8.log
@@ -181,6 +182,26 @@ HOOK
     rm -f "$D/legacy-v8-trial" "$PROOF"
     echo "Confirmed. Persistent boot + Home observer starts on next cold boot."
     ;;
+  smart-return-on|permanent-wake-on)
+    check
+    no_input_hook || { echo 'Input Hook conflict'; exit 1; }
+    [ -f "$P" ] && [ ! -e "$D/legacy-v8-enabled" ] || { echo 'Arm permanent mode first'; exit 1; }
+    [ ! -e /tmp/infiniti-update-lock ] && [ ! -e "$D/auto-update-enabled" ] || exit 1
+    umask 077
+    if [ "$1" = smart-return-on ]; then
+      touch "$D/legacy-v8-smart-return"
+      echo 'Experimental Smart Return enabled for Miracast and Connection Wizard; inferred exit, not exact X event.'
+    else
+      touch "$D/legacy-v8-permanent-wake"
+      echo 'Experimental wake enabled; only a surviving valid lease may launch.'
+    fi
+    ;;
+  smart-return-off)
+    rm -f "$D/legacy-v8-smart-return"
+    ;;
+  permanent-wake-off)
+    rm -f "$D/legacy-v8-permanent-wake"
+    ;;
   wake-on)
     check
     [ -f "$D/legacy-v8-enabled" ] || { echo "Confirm boot trial first"; exit 1; }
@@ -198,9 +219,10 @@ HOOK
     rm -f "$D/legacy-v8-wallpaper"
     ;;
   wake-off)
-    rm -f "$D/legacy-v8-wake"
+    rm -f "$D/legacy-v8-wake" "$D/legacy-v8-permanent-wake"
     ;;
   disable)
+    rm -f "$D/legacy-v8-smart-return" "$D/legacy-v8-permanent-wake"
     audit_control DISABLE_INTENT
     rm -f "$P"
     sync
@@ -216,5 +238,5 @@ HOOK
     audit_control DISABLED
     echo "V8 disarmed; observer exits after current bounded operation. Native Home untouched."
     ;;
-  *) echo "Usage: $0 permanent-arm|permanent-off|configd-status|configd-trial|configd-recover|configd-diagnose|status|lsm-probe|fast-on|fast-off|ribbon-probe|ribbon-on|ribbon-off|watch|arm|confirm|wake-on|wake-off|wallpaper-on|wallpaper-off|disable"; exit 2 ;;
+  *) echo "Usage: $0 permanent-arm|permanent-off|configd-status|configd-trial|configd-recover|configd-diagnose|status|lsm-probe|fast-on|fast-off|ribbon-probe|ribbon-on|ribbon-off|watch|arm|confirm|smart-return-on|smart-return-off|permanent-wake-on|permanent-wake-off|wake-on|wake-off|wallpaper-on|wallpaper-off|disable"; exit 2 ;;
 esac

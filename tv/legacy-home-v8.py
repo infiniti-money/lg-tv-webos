@@ -22,6 +22,8 @@ SYSTEM_UI_SKIP_EXIT = 42
 
 def foreground_failures(previous, kind, status):
     # POSIX wait status, not raw exit code. A skip neither adds nor erases failures.
+    if kind == 'wake' and status == (43 << 8):
+        return previous
     if kind in ('home', 'wake') and status == (SYSTEM_UI_SKIP_EXIT << 8):
         return previous
     return 0 if status == 0 else previous + 1
@@ -115,6 +117,29 @@ def stop_helper(pid):
                 raise
 
 
+class WakeTransition(object):
+    def __init__(self):
+        self.reset()
+    def reset(self):
+        self.state, self.count, self.standby, self.last = None, 0, False, None
+    def sample(self, state, now):
+        if state not in ('Active', 'Standby'):
+            self.reset()
+            return False
+        if self.last is not None and not 0 <= now - self.last <= 8:
+            self.reset()
+        self.last = now
+        if state != self.state:
+            self.state, self.count = state, 0
+        self.count += 1
+        if state == 'Standby' and self.count >= 2:
+            self.standby = True
+        if state == 'Active' and self.count >= 2 and self.standby:
+            self.standby = False
+            return True
+        return False
+
+
 class HomeQueue(object):
     """One child + one coalesced Home intent. Never blocks on render."""
     def __init__(self, mode, spawn=spawn_helper, poll=poll_helper, stop=stop_helper):
@@ -148,6 +173,8 @@ class HomeQueue(object):
         if self.pid is not None:
             return False
         action = 'redirect-' + self.mode if kind == 'home' else ('wake-' + self.mode if kind == 'wake' else 'power')
+        if kind == 'power' and self.mode == 'watch' and os.environ.get('INFINITI_CONFIGD_PERMANENT') == '1':
+            action = 'power-permanent'
         if kind == 'home' and self.repeat:
             action = 'redirect-repeat-' + self.mode
         # Opt-in Configd lease: repeated presses are intent coalescing, not evidence
@@ -304,6 +331,7 @@ def watch(mode):
         log('V9 ribbon correlation enabled; no injection or mounts')
     permanent = mode == 'watch' and os.environ.get('INFINITI_CONFIGD_PERMANENT') == '1'
     prev = None
+    wake_state = WakeTransition()
     next_power = 0
     next_sync = time.time() + 10
     failures = 0
@@ -317,6 +345,8 @@ def watch(mode):
     try:
         while allowed(mode):
             now = time.time()
+            if now < previous_tick or now - previous_tick > 8:
+                wake_state.reset()
             if now - previous_tick > 15:
                 log('observer gap: %.1fs; power state must confirm wake' % (now-previous_tick))
             previous_tick = now
@@ -385,15 +415,19 @@ def watch(mode):
             if ribbon is not None:
                 ribbon_events(queue, ribbon.read(), now, fast)
             result = queue.reap(now)
-            wake_enabled = (mode == 'enabled' and exists('wake')) or (permanent and exists('wake') and os.path.isfile(os.path.join(DATA, 'configd-home-transaction', 'active')))
-            if not wake_enabled:
+            wake_enabled = (mode == 'enabled' and exists('wake')) or (permanent and exists('permanent-wake') and os.path.isfile(os.path.join(DATA, 'configd-home-transaction', 'active')))
+            if not wake_enabled or (permanent and queue.pending):
                 prev = None
+                wake_state.reset()
             if result is not None:
                 kind, status = result
                 if kind == 'power':
                     state = 'Active' if status == 0 else ('Standby' if status == (3 << 8) else None)
+                    if permanent and wake_enabled and not queue.pending:
+                        wake_trigger = wake_state.sample(state, now)
                     if wake_enabled and state is not None:
-                        wake_trigger = prev == 'Standby' and state == 'Active'
+                        if not permanent:
+                            wake_trigger = prev == 'Standby' and state == 'Active'
                         if wake_trigger:
                             try:
                                 with open('/tmp/infiniti-idle-wake.new', 'w') as fp:
@@ -406,6 +440,8 @@ def watch(mode):
                         prev = state
                 else:
                     failures = foreground_failures(failures, kind, status)
+                    if kind == 'wake' and status == (43 << 8):
+                        log('Permanent wake canceled; foreground failures=%d' % failures)
                     if status == (SYSTEM_UI_SKIP_EXIT << 8):
                         log('SYSTEM_UI_PROTECTED: intent skipped; foreground failures=%d' % failures)
                     last = now

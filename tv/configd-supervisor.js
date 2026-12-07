@@ -10,13 +10,13 @@ function snapshot(){return {armed:exists(P),journal:exists(J),failsafe:exists('/
 function disarm(reason){audit.record('DISARM_REQUEST',{reason:reason||'UNSPECIFIED',armed:exists(P)});try{fs.unlinkSync(P);}catch(e){if(e.code!=='ENOENT')throw e;}var fd=fs.openSync(D,'r');try{fs.fsyncSync(fd);}finally{fs.closeSync(fd);}audit.record('DISARMED',{reason:reason||'UNSPECIFIED',armed:exists(P),success:true});}
 function finish(code){clearInterval(timer);clearTimeout(killTimer);if(locked){try{fs.rmdirSync(L);}catch(e){log(e.message);code=1;}locked=false;}process.exitCode=code;}
 function readReady(cb){var deadline=process.uptime()+90;function attempt(){c.read(function(e,v){if(!e)return cb(null,v);if(process.uptime()>=deadline)return cb(e);setTimeout(attempt,1000);});}attempt();}
-function recoverThenExit(){
+function recoverThenExit(handoff){
   if(recovering)return;recovering=true;
   clearInterval(timer);clearTimeout(killTimer);
-  try{disarm('RECOVERY');}catch(e){log('disarm failed: '+e);return finish(1);}
+  try{disarm('RECOVERY');try{fs.unlinkSync(D+'/legacy-v8-permanent-wake');}catch(w){if(w.code!=='ENOENT')throw w;}}catch(e){log('disarm failed: '+e);return finish(1);}
   // Let a previously submitted Luna request settle before the recovery write.
   setTimeout(function(){
-    if(!exists(J))return readReady(function(e,v){log(!e&&v===false?'baseline false; disarmed':'baseline unknown/true; manual recovery required');finish(!e&&v===false?0:1);});
+    if(!exists(J))return readReady(function(e,v){log(!e&&v===false?'baseline false; disarmed':'baseline unknown/true; manual recovery required');if(!e&&v===false&&handoff&&!stopping)return smartReturn(handoff);finish(!e&&v===false?0:1);});
     readReady(function(e){
       if(e){log('Configd unavailable; journal retained');return finish(1);}
       var p=cp.spawn('/usr/bin/node',[helper,'recover'],{stdio:'inherit'});
@@ -24,6 +24,13 @@ function recoverThenExit(){
       p.on('exit',function(code){c.read(function(err,v){var ok=code===0&&!err&&v===false&&!exists(J);log(ok?'rollback verified; disarmed':'recovery incomplete; journal retained if present');finish(ok?0:1);});});
     });
   },4000);
+}
+function smartReturn(target){
+  var guardModule=require('./smart-launch-guard.js'),flag=D+'/legacy-v8-smart-return',luna=require('./legacy-luna.js'),start=process.uptime();
+  function guard(){var life=lifecycle(proof);return !stopping&&locked&&process.uptime()-start<120&&exists(flag)&&!exists(P)&&!exists(J)&&!exists(D+'/legacy-v8-session')&&!exists('/tmp/infiniti-legacy-v8-lock')&&guardModule.clear()&&!life.hard.length&&!life.wait.length;}
+  function sample(cb){require('./network-safe-probe.js').sample(function(e,n){if(e||!n||!n.powered||!n.connected||!guard())return cb(Error('network/guard unavailable'));luna.luna('luna://com.webos.service.tvpower/power/getPowerState',{},function(pe,p){if(pe||!p||p.state!=='Active'||!guard())return cb(Error('power/guard unavailable'));luna.luna('luna://com.webos.applicationManager/getForegroundAppInfo',{},function(fe,f){if(fe||!f||typeof f.appId!=='string')return cb(Error('foreground unavailable'));cb(null,f.appId);},null,1000);},null,1200);});}
+  log('Smart Return: bounded post-rollback observation '+target);
+  require('./smart-return.js').run({target:target,now:process.uptime,guard:guard,sample:sample,schedule:setTimeout,launch:function(cb){luna.smartRender(guard,false,cb);}},function(e){log(e?'Smart Return canceled: '+e.message:'Smart Return observation finished');finish(0);});
 }
 function stop(reason){
   if(stopping)return;stopping=true;log('stop: '+reason);
@@ -193,9 +200,9 @@ function activate(){
     child=cp.spawn('/usr/bin/node',[helper,'guardian',String(process.pid),start,'permanent',boot],{stdio:['ignore',fd,fd]});
   }catch(e){log(e.message);return recoverThenExit();}finally{if(typeof fd==='number')fs.closeSync(fd);}
   var pid=child.pid,pulsePath='/tmp/infiniti-configd-pulse-'+pid;
-  function exited(){try{fs.unlinkSync(pulsePath);}catch(e){}child=null;recoverThenExit();}
+  function exited(handoff){try{fs.unlinkSync(pulsePath);}catch(e){}child=null;recoverThenExit(handoff);}
   child.on('error',function(e){log(e.message);exited();});
-  child.on('exit',function(code,signal){audit.record('GUARDIAN_EXIT',{code:code});log('guardian exited '+code+' '+signal);exited();});
+  child.on('exit',function(code,signal){audit.record('GUARDIAN_EXIT',{code:code});log('guardian exited '+code+' '+signal);var target=null;if((code===43||code===44)&&!signal&&!stopping&&exists(D+'/legacy-v8-smart-return')&&!exists(J))target=require('./smart-return.js').target(code);exited(target);});
   timer=setInterval(function(){
     var pulse=false,age=0;try{age=Date.now()-fs.statSync(pulsePath).mtime.getTime();pulse=true;}catch(e){}
     if(policy.watchdog(age,(process.uptime()-started)*1000,pulse,false,exists(P))==='stop')stop('guardian heartbeat or enable flag lost');

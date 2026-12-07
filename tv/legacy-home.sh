@@ -28,6 +28,9 @@ check() {
   command -v /usr/bin/node >/dev/null
 }
 case "${1:-status}" in
+  options-session)
+    exec /usr/bin/node "$D/home-options.js"
+    ;;
   permanent-arm)
     check
     no_input_hook || { echo 'Input Hook conflict'; exit 1; }
@@ -256,5 +259,5 @@ HOOK
     audit_control DISABLED
     echo "V8 disarmed; observer exits after current bounded operation. Native Home untouched."
     ;;
-  *) echo "Usage: $0 permanent-arm|permanent-off|configd-status|configd-trial|configd-recover|configd-diagnose|status|lsm-probe|fast-on|fast-off|ribbon-probe|ribbon-on|ribbon-off|watch|arm|confirm|smart-return-on|smart-return-off|smart-persistent-on|smart-persistent-off|permanent-wake-on|permanent-wake-off|wake-on|wake-off|wallpaper-on|wallpaper-off|disable"; exit 2 ;;
+  *) echo "Usage: $0 options-session|permanent-arm|permanent-off|configd-status|configd-trial|configd-recover|configd-diagnose|status|lsm-probe|fast-on|fast-off|ribbon-probe|ribbon-on|ribbon-off|watch|arm|confirm|smart-return-on|smart-return-off|smart-persistent-on|smart-persistent-off|permanent-wake-on|permanent-wake-off|wake-on|wake-off|wallpaper-on|wallpaper-off|disable"; exit 2 ;;
 esac

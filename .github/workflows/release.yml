@@ -69,6 +69,10 @@ jobs:
           bash -n scripts/permanent-monitor.sh
           node scripts/test-permanent-monitor.js
           node scripts/test-smart-return.js
+          node scripts/test-smart-return-handoff.js
+          node scripts/test-smart-return-handoff.js --wizard
+          node scripts/test-smart-return-handoff.js --cancel
+          node scripts/test-smart-return-supervisor.js
           node scripts/test-smart-launch-guard.js
           node scripts/test-legacy-luna.js
           node scripts/test-luna-lifecycle.js

@@ -1,8 +1,11 @@
 'use strict';
 // Offline-testable, conservative policy; never changes network settings.
-function protectedForeground(id) {
-  if (typeof id !== 'string' || !id.trim() || /^unknown$/i.test(id.trim())) return true;
+function knownProtectedForeground(id) {
+  if (typeof id !== 'string' || !id.trim() || /^unknown$/i.test(id.trim())) return false;
   return /(?:^|[.])(?:connectionwizard|miracast|networksettings|network|settings|settingsservice|systemsettings|setupwizard|initialsetup)(?:[.]|$)/i.test(id.trim());
+}
+function protectedForeground(id) {
+  return typeof id !== 'string' || !id.trim() || /^unknown$/i.test(id.trim()) || knownProtectedForeground(id);
 }
 function parseTechnologies(output) {
   var block=String(output).split('/net/connman/technology/wifi')[1];
@@ -18,4 +21,4 @@ function degraded(baseline,current) {
   if (!baseline) return false;
   return (baseline.powered&&!current.powered)||(baseline.connected&&!current.connected);
 }
-module.exports={protectedForeground:protectedForeground,parseTechnologies:parseTechnologies,degraded:degraded};
+module.exports={knownProtectedForeground:knownProtectedForeground,protectedForeground:protectedForeground,parseTechnologies:parseTechnologies,degraded:degraded};

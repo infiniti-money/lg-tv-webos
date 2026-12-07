@@ -1,15 +1,35 @@
 #!/usr/bin/env node
-/* Independent Homebrew boot supervisor. One activation per boot; fail closed. */
+/* Independent Homebrew boot supervisor. Bounded sequential generations; fail closed. */
 'use strict';
 var fs=require('fs'),cp=require('child_process'),c=require('./configd-home.js'),policy=require('./permanent-policy.js'),audit=require('./boot-audit.js');
 var D='/home/root/lg-tv-vibehack',J=D+'/configd-home-transaction',P=D+'/configd-permanent-enabled',L='/tmp/infiniti-configd-supervisor.lock';
 var helper=D+'/configd-home.js',child=null,timer=null,killTimer=null,stopping=false,locked=false,recovering=false;
+var F=D+'/legacy-v8-smart-persistent',S=D+'/configd-persistent-session',generation=0,history=[],persistentMode=false,markerOwned=false;
 function exists(p){return fs.existsSync(p);}
 function log(s){console.log(new Date().toISOString()+' Supervisor: '+s);if(/^waiting: [A-Z0-9_,]+$/.test(s))audit.record('READINESS',{reason:s.slice(9).replace(/,/g,'_')});}
 function snapshot(){return {armed:exists(P),journal:exists(J),failsafe:exists('/var/luna/preferences/webosbrew_failsafe'),startupLock:exists('/tmp/webosbrew_startup.lock')};}
 function disarm(reason){audit.record('DISARM_REQUEST',{reason:reason||'UNSPECIFIED',armed:exists(P)});try{fs.unlinkSync(P);}catch(e){if(e.code!=='ENOENT')throw e;}var fd=fs.openSync(D,'r');try{fs.fsyncSync(fd);}finally{fs.closeSync(fd);}audit.record('DISARMED',{reason:reason||'UNSPECIFIED',armed:exists(P),success:true});}
-function finish(code){clearInterval(timer);clearTimeout(killTimer);if(locked){try{fs.rmdirSync(L);}catch(e){log(e.message);code=1;}locked=false;}process.exitCode=code;}
+function finish(code){clearInterval(timer);clearTimeout(killTimer);if(markerOwned&&!exists(P)&&!exists(J)){try{fs.unlinkSync(S);var fd=fs.openSync(D,'r');try{fs.fsyncSync(fd);}finally{fs.closeSync(fd);}markerOwned=false;}catch(e){log('persistent marker retained: '+e.message);code=1;}}if(locked){try{fs.rmdirSync(L);}catch(e){log(e.message);code=1;}locked=false;}process.exitCode=code;}
 function readReady(cb){var deadline=process.uptime()+90;function attempt(){c.read(function(e,v){if(!e)return cb(null,v);if(process.uptime()>=deadline)return cb(e);setTimeout(attempt,1000);});}attempt();}
+function persistentGuard(){
+  if(!persistentMode||!markerOwned||!locked||!exists(L)||stopping||child||!exists(P)||!exists(F)||!exists(S)||!exists(D+'/legacy-v8-smart-return')||exists(D+'/legacy-v8-wake')||exists(D+'/legacy-v8-permanent-wake')||exists(J)||exists(D+'/legacy-v8-session')||exists('/tmp/infiniti-legacy-v8-lock'))return false;
+  var life=lifecycle(proof),pre=c.preflight(true);
+  return !life.hard.length&&!life.wait.length&&!pre.hard.length&&!pre.wait.length&&require('./smart-launch-guard.js').clear();
+}
+function persistentFail(reason){log('Persistent Return stopped: '+reason);audit.record('PERSISTENT_STOP',{reason:reason});recoverThenExit();}
+function startPersistent(target){
+  if(!persistentGuard())return persistentFail('HANDOFF_GUARD');
+  var p=require('./persistent-return.js'),now=process.uptime();
+  if(!p.budget(history,now))return persistentFail('RATE_LIMIT');
+  history.push(now);audit.record('PERSISTENT_SUSPEND',{generation:generation});log('Persistent Return suspended generation '+generation);
+  setTimeout(function(){if(!persistentGuard())return persistentFail('SETTLE_GUARD');c.read(function(e,v){if(e||v!==false||!persistentGuard())return persistentFail('BASELINE_OR_GUARD');smartReturn(target,true);});},4000);
+}
+function resumePersistent(){
+  if(!persistentGuard())return persistentFail('RESUME_GUARD');
+  var p=require('./persistent-return.js'),luna=require('./legacy-luna.js').luna;
+  function sample(cb){c.read(function(e,v){if(e||v!==false||!persistentGuard())return cb(e||Error('baseline changed'));require('./network-safe-probe.js').sample(function(ne,n){if(ne||!n||!n.powered||!n.connected||!persistentGuard())return cb(ne||Error('network changed'));luna('luna://com.webos.service.tvpower/power/getPowerState',{},function(pe,power){if(pe||!power||power.state!=='Active'||!persistentGuard())return cb(pe||Error('power changed'));luna('luna://com.webos.applicationManager/getForegroundAppInfo',{},function(fe,fg){cb(fe,!!(fg&&fg.appId==='com.infinitimoney.tvhome'&&persistentGuard()));},null,1000);},null,1200);});});}
+  p.stable(sample,persistentGuard,process.uptime,setTimeout,function(e){if(e||!persistentGuard())return persistentFail('RESUME_READINESS');generation++;audit.record('PERSISTENT_RESUME',{generation:generation});log('Persistent Return new Guardian generation '+generation);activate();});
+}
 function recoverThenExit(handoff){
   if(recovering)return;recovering=true;
   clearInterval(timer);clearTimeout(killTimer);
@@ -25,12 +45,12 @@ function recoverThenExit(handoff){
     });
   },4000);
 }
-function smartReturn(target){
+function smartReturn(target,persistent){
   var guardModule=require('./smart-launch-guard.js'),flag=D+'/legacy-v8-smart-return',luna=require('./legacy-luna.js'),start=process.uptime();
-  function guard(){var life=lifecycle(proof);return !stopping&&locked&&process.uptime()-start<120&&exists(flag)&&!exists(P)&&!exists(J)&&!exists(D+'/legacy-v8-session')&&!exists('/tmp/infiniti-legacy-v8-lock')&&guardModule.clear()&&!life.hard.length&&!life.wait.length;}
+  function guard(){var life=lifecycle(proof);return !stopping&&locked&&process.uptime()-start<120&&exists(flag)&&(persistent?persistentGuard():!exists(P))&&!exists(J)&&!exists(D+'/legacy-v8-session')&&!exists('/tmp/infiniti-legacy-v8-lock')&&guardModule.clear()&&!life.hard.length&&!life.wait.length;}
   function sample(cb){require('./network-safe-probe.js').sample(function(e,n){if(e||!n||!n.powered||!n.connected||!guard())return cb(Error('network/guard unavailable'));luna.luna('luna://com.webos.service.tvpower/power/getPowerState',{},function(pe,p){if(pe||!p||p.state!=='Active'||!guard())return cb(Error('power/guard unavailable'));luna.luna('luna://com.webos.applicationManager/getForegroundAppInfo',{},function(fe,f){if(fe||!f||typeof f.appId!=='string')return cb(Error('foreground unavailable'));cb(null,f.appId);},null,1000);},null,1200);});}
   log('Smart Return: bounded post-rollback observation '+target);
-  require('./smart-return.js').run({target:target,now:process.uptime,guard:guard,sample:sample,schedule:setTimeout,launch:function(cb){luna.smartRender(guard,false,cb);}},function(e){log(e?'Smart Return canceled: '+e.message:'Smart Return observation finished');finish(0);});
+  require('./smart-return.js').run({target:target,now:process.uptime,guard:guard,sample:sample,schedule:setTimeout,launch:function(cb){luna.smartRender(guard,false,cb);}},function(e,result){log(e?'Smart Return canceled: '+e.message:'Smart Return observation finished: '+result);if(persistent){if(e||result!=='rendered')return persistentFail('NO_RENDER_PROOF');return resumePersistent();}finish(0);});
 }
 function stop(reason){
   if(stopping)return;stopping=true;log('stop: '+reason);
@@ -188,7 +208,8 @@ function probeReadiness(cb){
   });
 }
 function activate(){
-  if(stopping||!exists(P))return finish(0);
+  if(stopping||!exists(P)){if(persistentMode)return persistentFail('ACTIVATION_CANCELED');return finish(0);}
+  if(generation>0&&!persistentGuard())return persistentFail('ACTIVATION_GUARD');
   var life=lifecycle(proof),pre=c.preflight(true);
   if(life.hard.length||life.wait.length||pre.hard.length||pre.wait.length){audit.record('READINESS',{reason:life.hard.concat(life.wait,pre.hard,pre.wait).join('_')});log('activation recheck blocked: '+life.hard.concat(life.wait,pre.hard,pre.wait).join(','));try{disarm('ACTIVATION_RECHECK_BLOCKED');}catch(e){log(e.message);}return finish(1);}
   var started=process.uptime(),fd,start=c.identity(process.pid),boot=c.bootId();
@@ -196,19 +217,22 @@ function activate(){
   log('launch guardian; pid='+process.pid+' start='+start+' boot='+boot);
   audit.record('GUARDIAN_LAUNCH',{parent:process.pid,armed:exists(P)});
   try{
-    fd=fs.openSync(D+'/configd-home-trial-'+process.pid+'.log','w',384);
-    child=cp.spawn('/usr/bin/node',[helper,'guardian',String(process.pid),start,'permanent',boot],{stdio:['ignore',fd,fd]});
+    fd=fs.openSync(D+'/configd-home-trial-'+process.pid+(generation?'-g'+generation:'')+'.log','w',384);
+    var args=[helper,'guardian',String(process.pid),start,'permanent',boot];if(generation)args.push(String(generation));
+    child=cp.spawn('/usr/bin/node',args,{stdio:['ignore',fd,fd]});
   }catch(e){log(e.message);return recoverThenExit();}finally{if(typeof fd==='number')fs.closeSync(fd);}
-  var pid=child.pid,pulsePath='/tmp/infiniti-configd-pulse-'+pid;
+  var ownedChild=child,pid=child.pid,pulsePath='/tmp/infiniti-configd-pulse-'+pid,reaped=false;
   function exited(handoff){
+    if(reaped||child!==ownedChild)return;reaped=true;
     // Only the supervisor removes its owned child's pulse, after exit.
     clearInterval(timer);clearTimeout(killTimer);
     try{fs.unlinkSync(pulsePath);}catch(e){if(e.code!=='ENOENT'){log('pulse cleanup failed; no handoff');handoff=null;}}
-    child=null;recoverThenExit(handoff);
+    child=null;if(persistentMode){if(handoff)return startPersistent(handoff);return persistentFail('GUARDIAN_EXIT_WITHOUT_HANDOFF');}recoverThenExit(handoff);
   }
   child.on('error',function(e){log(e.message);exited();});
   child.on('exit',function(code,signal){audit.record('GUARDIAN_EXIT',{code:code});log('guardian exited '+code+' '+signal);var target=null;if((code===43||code===44)&&!signal&&!stopping&&exists(P)&&exists(D+'/legacy-v8-smart-return')&&!exists(J))target=require('./smart-return.js').target(code);if(code===43||code===44)log('Smart Return handoff '+(target?'accepted: '+target:'rejected'));exited(target);});
   timer=setInterval(function(){
+    if(reaped||child!==ownedChild)return;
     var pulse=false,age=0;try{age=Date.now()-fs.statSync(pulsePath).mtime.getTime();pulse=true;}catch(e){}
     if(policy.watchdog(age,(process.uptime()-started)*1000,pulse,false,exists(P))==='stop')stop('guardian heartbeat or enable flag lost');
   },1000);
@@ -227,6 +251,7 @@ function main(){
   if(plan==='busy')return finish(1);
   if(plan==='blocked'){try{disarm('BOOT_PLAN_BLOCKED');}catch(e){log(e.message);}return finish(1);}
   if(plan==='idle')return finish(0);
+  if(!present&&exists(S)){try{disarm('STALE_PERSISTENT_SESSION');}catch(e){log(e.message);}return finish(1);}
   try{
     // One-time handoff from capture; a bare manual invocation cannot start a lease.
     if(process.argv[2]==='boot'&&fs.readFileSync(T,'utf8')===process.argv[3]){proof=JSON.parse(process.argv[3]);fs.unlinkSync(T);}
@@ -240,6 +265,10 @@ function main(){
     if(settled)return;settled=true;clearTimeout(timeout);
     if(e||stopping||(!recoveringBoot&&!exists(P))){stopping=true;if(e&&/^blocked: [A-Z0-9_,]+$/.test(e.message))audit.record('READINESS',{reason:e.message.slice(9).replace(/,/g,'_')});log('no activation: '+(e?e.message:'canceled'));try{disarm(e?'READINESS_FAILED':'ACTIVATION_CANCELED');}catch(x){log(x.message);}return finish(1);}
     if(recoveringBoot){var life=lifecycle(proof);if(life.hard.length||life.wait.length){log('recovery lifecycle changed; journal retained');try{disarm('RECOVERY_LIFECYCLE_CHANGED');}catch(e){log(e.message);}return finish(1);}return recoverThenExit();}
+    if(exists(F)){
+      if(!exists(D+'/legacy-v8-smart-return')||exists(D+'/legacy-v8-wake')||exists(D+'/legacy-v8-permanent-wake')){try{disarm('PERSISTENT_OPTION_CONFLICT');}catch(x){log(x.message);}return finish(1);}
+      try{var fd=fs.openSync(S,'wx',384);markerOwned=true;try{fs.writeSync(fd,JSON.stringify({boot:c.bootId(),pid:process.pid,start:c.identity(process.pid)}));fs.fsyncSync(fd);}finally{fs.closeSync(fd);}fd=fs.openSync(D,'r');try{fs.fsyncSync(fd);}finally{fs.closeSync(fd);}persistentMode=true;log('Persistent Return enabled; bounded sequential generations');}catch(x){log('persistent session marker failed: '+x);return persistentFail('MARKER_FAILED');}
+    }
     activate();
   }
   policy.readiness(function(cb){if(settled)return;if(recoveringBoot){var r=lifecycle(proof);if(stopping)r.hard.push('SUPERVISOR_STOPPING');return cb(r);}probeReadiness(function(p){if(!settled)cb(p);});},process.uptime,setTimeout,settle,log,90);

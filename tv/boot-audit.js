@@ -4,7 +4,7 @@
 var fs=require('fs'),path=require('path');
 var D='/home/root/lg-tv-vibehack',UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 var LIMIT=32768,SLOTS=16,BOOTS=4;
-var EVENTS=['HOOK_ENTER','HOOK_IDLE','CAPTURE_REJECTED','CAPTURE_VERIFIED','WORKER_SPAWNED','SUPERVISOR_START','BOOT_PLAN','READINESS','GUARDIAN_LAUNCH','GUARDIAN_EXIT','DISARM_REQUEST','DISARMED','GUARDIAN_START','GUARDIAN_STOP','LEASE_ACTIVE','ROLLBACK_RESULT','ARM_INTENT','ARMED','DISABLE_INTENT','DISABLED','RECOVERY_INTENT','RECOVERY_DONE'];
+var EVENTS=['HOOK_ENTER','HOOK_IDLE','CAPTURE_REJECTED','CAPTURE_VERIFIED','WORKER_SPAWNED','SUPERVISOR_START','BOOT_PLAN','READINESS','GUARDIAN_LAUNCH','GUARDIAN_EXIT','DISARM_REQUEST','DISARMED','GUARDIAN_START','GUARDIAN_STOP','LEASE_ACTIVE','ROLLBACK_RESULT','ARM_INTENT','ARMED','DISABLE_INTENT','DISABLED','RECOVERY_INTENT','RECOVERY_DONE','PERSISTENT_SUSPEND','PERSISTENT_RESUME','PERSISTENT_STOP'];
 function reason(s){
   var known={
     'network degradation; restore owned Configd':'NETWORK_DEGRADED',
@@ -43,7 +43,7 @@ function create(options){
     if(EVENTS.indexOf(event)<0)return false;
     var row={schema:1,time:new Date().toISOString(),boot:boot(),pid:pid,event:event};data=data||{};
     ['armed','journal','active','failsafe','startupLock','success','permanent','powered','connected'].forEach(function(k){if(typeof data[k]==='boolean')row[k]=data[k];});
-    ['parent','child','code'].forEach(function(k){if(typeof data[k]==='number'&&isFinite(data[k]))row[k]=data[k];});
+    ['parent','child','code','generation'].forEach(function(k){if(typeof data[k]==='number'&&isFinite(data[k]))row[k]=data[k];});
     ['reason','method'].forEach(function(k){if(typeof data[k]==='string'&&/^[A-Z0-9_]{1,120}$/.test(data[k]))row[k]=data[k];});
     var line=JSON.stringify(row)+'\n',fd=null;
     try{

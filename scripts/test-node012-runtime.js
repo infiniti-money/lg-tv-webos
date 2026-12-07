@@ -15,6 +15,7 @@ require('./test-network-safe-policy.js');
 require('./test-network-safe-launch.js');
 require('./test-permanent-monitor.js');
 require('./test-smart-return.js');
+require('./test-smart-persistent.js');
 require('./test-smart-return-handoff.js');
 require('./test-smart-return-supervisor.js');
 require('./test-smart-launch-guard.js');

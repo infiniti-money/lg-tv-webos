@@ -13,7 +13,7 @@ function transition(s,id,now){
 }
 function run(d,cb){
   var start=d.now(),s={last:start,end:start+120,target:d.target,seen:false,count:0},done=false;
-  function finish(e){if(!done){done=true;cb(e);}}
+  function finish(e,result){if(!done){done=true;cb(e,result||'canceled');}}
   function step(){
     if(done)return;
     if(!exitCode(d.target)||!d.guard()||d.now()>=s.end)return finish(null);
@@ -24,7 +24,7 @@ function run(d,cb){
       if(s.done)return finish(null);
       if(!s.ready)return d.schedule(step,1000);
       // Consume before asynchronous launch; no retry.
-      d.launch(function(err){finish(err);});
+      d.launch(function(err){finish(err,err?'failed':'rendered');});
     });
   }
   step();

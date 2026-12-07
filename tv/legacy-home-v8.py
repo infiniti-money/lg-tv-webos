@@ -330,6 +330,7 @@ def watch(mode):
         ribbon.read()  # baseline before listening
         log('V9 ribbon correlation enabled; no injection or mounts')
     permanent = mode == 'watch' and os.environ.get('INFINITI_CONFIGD_PERMANENT') == '1'
+    resumed = permanent and os.environ.get('INFINITI_CONFIGD_RESUME') == '1'
     prev = None
     wake_state = WakeTransition()
     next_power = 0
@@ -406,6 +407,13 @@ def watch(mode):
                         os.close(fd)
                         del fds[fd]
             now = time.time()
+            # Before a resumed lease is active, observe readiness only.
+            if resumed and not os.path.isfile(os.path.join(DATA, 'configd-home-transaction', 'active')):
+                queue.close()
+                queue = HomeQueue(mode)
+                if ribbon is not None:
+                    ribbon.read()
+                continue
             for stamp in sorted(stamps):
                 if distinct_home_press(stamp, last_home):
                     last_home = stamp
@@ -503,7 +511,12 @@ def run_mode(mode):
     if mode == 'watch' and not allowed(mode):
         log('disabled, missing app, or conflicting Home configuration')
         return 1
-    if mode == 'watch' and os.environ.get('INFINITI_CONFIGD_PERMANENT') == '1':
+    if mode == 'watch' and os.environ.get('INFINITI_CONFIGD_PERMANENT') == '1' and os.environ.get('INFINITI_CONFIGD_RESUME') == '1':
+        if not exists('smart-persistent') or not os.path.isfile(os.path.join(DATA, 'configd-persistent-session')):
+            log('resume permission missing; no observer')
+            return 1
+        log('persistent resume observer: no boot render')
+    elif mode == 'watch' and os.environ.get('INFINITI_CONFIGD_PERMANENT') == '1':
         log('permanent boot readiness started')
         if helper('boot-watch') != 0 or not allowed(mode):
             log('permanent boot render failed; no retry')

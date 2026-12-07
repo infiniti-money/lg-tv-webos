@@ -200,9 +200,14 @@ function activate(){
     child=cp.spawn('/usr/bin/node',[helper,'guardian',String(process.pid),start,'permanent',boot],{stdio:['ignore',fd,fd]});
   }catch(e){log(e.message);return recoverThenExit();}finally{if(typeof fd==='number')fs.closeSync(fd);}
   var pid=child.pid,pulsePath='/tmp/infiniti-configd-pulse-'+pid;
-  function exited(handoff){try{fs.unlinkSync(pulsePath);}catch(e){}child=null;recoverThenExit(handoff);}
+  function exited(handoff){
+    // Only the supervisor removes its owned child's pulse, after exit.
+    clearInterval(timer);clearTimeout(killTimer);
+    try{fs.unlinkSync(pulsePath);}catch(e){if(e.code!=='ENOENT'){log('pulse cleanup failed; no handoff');handoff=null;}}
+    child=null;recoverThenExit(handoff);
+  }
   child.on('error',function(e){log(e.message);exited();});
-  child.on('exit',function(code,signal){audit.record('GUARDIAN_EXIT',{code:code});log('guardian exited '+code+' '+signal);var target=null;if((code===43||code===44)&&!signal&&!stopping&&exists(D+'/legacy-v8-smart-return')&&!exists(J))target=require('./smart-return.js').target(code);exited(target);});
+  child.on('exit',function(code,signal){audit.record('GUARDIAN_EXIT',{code:code});log('guardian exited '+code+' '+signal);var target=null;if((code===43||code===44)&&!signal&&!stopping&&exists(P)&&exists(D+'/legacy-v8-smart-return')&&!exists(J))target=require('./smart-return.js').target(code);if(code===43||code===44)log('Smart Return handoff '+(target?'accepted: '+target:'rejected'));exited(target);});
   timer=setInterval(function(){
     var pulse=false,age=0;try{age=Date.now()-fs.statSync(pulsePath).mtime.getTime();pulse=true;}catch(e){}
     if(policy.watchdog(age,(process.uptime()-started)*1000,pulse,false,exists(P))==='stop')stop('guardian heartbeat or enable flag lost');

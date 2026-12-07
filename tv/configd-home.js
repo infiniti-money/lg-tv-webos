@@ -106,7 +106,8 @@ function guardian(parent,start,permanent,boot){
     // Restore before stopping observer; keep HOME route available during rollback.
     try{remove(ACTIVE);}catch(e){report(e);}
     function done(e){
-      if(permanent){try{remove('/tmp/infiniti-configd-pulse-'+process.pid);}catch(x){report(x);}}
+      // Pulse belongs to the supervising parent until it reaps this child.
+      // Do not refresh it during rollback: the existing watchdog deadline still applies.
       if(watcher){try{watcher.kill('SIGTERM');}catch(x){}try{remove(D+'/legacy-v8-session');}catch(x){report(x);}}
       if(e){audit.record('ROLLBACK_RESULT',{success:false});report('ROLLBACK FAILED; journal retained: '+e);return;}
       function cleanupWhenStopped(n){
@@ -114,7 +115,7 @@ function guardian(parent,start,permanent,boot){
           if(n<20)return setTimeout(function(){cleanupWhenStopped(n+1);},250);
           return report('Configd restored; observer lock still present; journal retained');
         }
-        try{if(owned){clean();audit.record('ROLLBACK_RESULT',{success:true});log('ROLLBACK OK (original false)');if(returnCode&&permanent&&exists(P)&&exists(D+'/legacy-v8-smart-return')&&!process.exitCode)process.exitCode=returnCode;}}catch(x){report(x);}
+        try{if(owned){clean();audit.record('ROLLBACK_RESULT',{success:true});log('ROLLBACK OK (original false)');if(returnCode&&permanent&&exists(P)&&exists(D+'/legacy-v8-smart-return')&&!process.exitCode){log('Smart Return handoff code='+returnCode);process.exitCode=returnCode;}}}catch(x){report(x);}
       }
       cleanupWhenStopped(0);
     }
@@ -169,11 +170,11 @@ function guardian(parent,start,permanent,boot){
         busy=false;if(stopping)return finish();
         if(ne||require('./network-safe-policy.js').degraded(networkBaseline,n))networkFailures++;else {networkFailures=0;networkBaseline.powered=networkBaseline.powered||n.powered;networkBaseline.connected=networkBaseline.connected||n.connected;}
         if(networkFailures>=2)return stop('network degradation; restore owned Configd');
-        busy=true;foregroundSafe(function(ok,id){busy=false;if(stopping)return finish();if(!ok){if(exists(D+'/legacy-v8-smart-return')&&exists(P)&&!exists(J+'/stop')&&networkFailures===0)returnCode=require('./smart-return.js').exitCode(id);stop('system UI protected; restore owned Configd');}});
+        busy=true;foregroundSafe(function(ok,id){busy=false;if(stopping)return finish();if(!ok){if(exists(D+'/legacy-v8-smart-return')&&exists(P)&&!exists(J+'/stop')&&networkFailures===0)returnCode=require('./smart-return.js').exitCode(id);log('Protected foreground classification: '+(returnCode===43?'MIRACAST':returnCode===44?'CONNECTION_WIZARD':'OTHER_OR_UNKNOWN')+'; handoff candidate='+returnCode);stop('system UI protected; restore owned Configd');}});
       });
     });
   }
-  process.on('SIGTERM',function(){stop('SIGTERM');});process.on('SIGINT',function(){stop('SIGINT');});process.on('SIGHUP',function(){stop('SIGHUP');});
+  process.on('SIGTERM',function(){returnCode=0;stop('SIGTERM');});process.on('SIGINT',function(){returnCode=0;stop('SIGINT');});process.on('SIGHUP',function(){returnCode=0;stop('SIGHUP');});
   var reasons=guardianCheck(parent,start,permanent,boot);
   if(reasons.length){audit.record('GUARDIAN_STOP',{reason:reasons.join('_')});return report('Guardian preflight blocked: '+reasons.join(','));}
   if(permanent)log('Guardian supervisor identity and boot verified; parent='+parent);

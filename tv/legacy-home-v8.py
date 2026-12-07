@@ -377,7 +377,7 @@ def watch(mode):
             if ribbon is not None:
                 ribbon_events(queue, ribbon.read(), now, fast)
             result = queue.reap(now)
-            wake_enabled = (mode == 'enabled' and exists('wake')) or (permanent and os.path.isfile(os.path.join(DATA, 'configd-home-transaction', 'active')))
+            wake_enabled = (mode == 'enabled' and exists('wake')) or (permanent and exists('wake') and os.path.isfile(os.path.join(DATA, 'configd-home-transaction', 'active')))
             if not wake_enabled:
                 prev = None
             if result is not None:

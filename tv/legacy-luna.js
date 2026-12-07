@@ -165,7 +165,11 @@ function renderSession(mode, closeFirst, callback, options) {
       if(mode!=='watch')return next();
       luna(M+'getForegroundAppInfo',{},function(e,r){
         if(done || !allowed(mode))return finish(new Error('launch canceled'));
-        if(e || !r || networkPolicy.protectedForeground(r.appId))return finish(new Error('SYSTEM_UI_PROTECTED'));
+        if(e || !r || networkPolicy.protectedForeground(r.appId)){
+          var blocked=new Error('SYSTEM_UI_PROTECTED');
+          blocked.protectedSkip=!e&&!!r&&networkPolicy.knownProtectedForeground(r.appId);
+          return finish(blocked);
+        }
         next();
       },null,1000);
     }
@@ -276,7 +280,11 @@ function syncCatalog(mode) {
     timer=setTimeout(function(){try{child.kill();}catch(e){}},50000);
   }catch(e){finish();}
 }
-function fail(e){console.error(String(e));process.exitCode=1;}
+var SYSTEM_UI_SKIP_EXIT=42;
+function fail(e,allowSkip){
+  console.error(String(e));
+  process.exitCode=allowSkip===true&&e&&e.message==='SYSTEM_UI_PROTECTED'&&e.protectedSkip===true?SYSTEM_UI_SKIP_EXIT:1;
+}
 function run(action) {
   if(/^boot-(trial|enabled|watch)$/.test(action)){
     if(action==='boot-watch' && (!exists(DATA+'/configd-permanent-enabled') || !exists(DATA+'/configd-home-transaction/journal.json')))return fail('permanent boot not armed');
@@ -316,20 +324,20 @@ function run(action) {
         luna('luna://com.webos.service.config/getConfigs',{configNames:['com.webos.surfacemanager.disableHome']},function(e,r){
           cb(e,!e&&liveLease()&&r.configs&&r.configs['com.webos.surfacemanager.disableHome']===true);
         },null,1500);
-      },renderSession,allowed,function(e){if(e)fail(e);},function(s){console.log(s);});
+      },renderSession,allowed,function(e){if(e)fail(e,true);},function(s){console.log(s);});
   } else if(/^redirect-repeat-(watch|trial|enabled)$/.test(action)){
     var repeatMode=action.slice(16);
     if(!allowed(repeatMode))return fail('V8 disabled or conflicting hook');
     console.log('Home repeat recovery: close and relaunch');
-    renderSession(repeatMode,true,function(e){if(e)fail(e);});
+    renderSession(repeatMode,true,function(e){if(e)fail(e,repeatMode==='watch');});
   } else if(/^redirect-(watch|trial|enabled)$/.test(action)){
     var mode=action.slice(9);
     if(!allowed(mode))return fail('V8 disabled or conflicting hook');
     redirectFromForeground(mode,function(cb){luna(M+'getForegroundAppInfo',{},cb,null,1000);},
-      renderSession,allowed,function(e){if(e)fail(e);},function(s){console.log(s);});
+      renderSession,allowed,function(e){if(e)fail(e,mode==='watch');},function(s){console.log(s);});
   } else if(action==='wake-watch'){
     if(!allowed('watch')||!exists(DATA+'/legacy-v8-wake')||!exists(DATA+'/configd-permanent-enabled')||!exists(DATA+'/configd-home-transaction/active'))return fail('permanent wake disabled');
-    sampleReady(function(ok){if(!ok)return fail('wake power/foreground not ready');renderSession('watch',false,function(e){if(e)fail(e);});});
+    sampleReady(function(ok){if(!ok)return fail('wake power/foreground not ready');renderSession('watch',false,function(e){if(e)fail(e,true);});});
   } else if(action==='wake-enabled'){
     if(!allowed('enabled') || !exists(DATA+'/legacy-v8-wake'))return fail('wake disabled');
     renderSession('enabled',false,function(e){if(e)fail(e);});

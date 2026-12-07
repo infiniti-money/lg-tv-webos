@@ -229,6 +229,24 @@ class LegacyTests(unittest.TestCase):
         self.assertEqual(calls, ['redirect-resident-watch', 'redirect-resident-watch',
                                  'redirect-repeat-watch', 'redirect-resident-watch'])
 
+    def test_protected_home_skip_is_neutral(self):
+        skip = 42 << 8
+        f = 0
+        for status in [skip, skip, skip, skip]:
+            f = legacy.foreground_failures(f, 'home', status)
+        self.assertEqual(f, 0)
+        f = legacy.foreground_failures(f, 'home', 1 << 8)
+        self.assertEqual(f, 1)
+        self.assertEqual(legacy.foreground_failures(f, 'wake', skip), 1)
+        f = legacy.foreground_failures(f, 'home', 1 << 8)
+        f = legacy.foreground_failures(f, 'home', skip)
+        f = legacy.foreground_failures(f, 'home', 1 << 8)
+        self.assertEqual(f, 3)
+        self.assertEqual(legacy.foreground_failures(f, 'home', 0), 0)
+        self.assertEqual(legacy.foreground_failures(0, 'home', 42), 1)
+        self.assertEqual(legacy.foreground_failures(0, 'home', 9), 1)
+        self.assertEqual(legacy.foreground_failures(0, 'power', skip), 1)
+
     def test_no_optional_modules(self):
         source = pathlib.Path("tv/legacy-home-v8.py").read_text()
         for name in ('json', 'fcntl', 'subprocess', 'glob'):

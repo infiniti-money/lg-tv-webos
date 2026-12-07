@@ -17,6 +17,14 @@ LUNA = '/usr/bin/luna-send'
 EVENT = struct.Struct('<IIHHi')
 PROOF = '/tmp/infiniti-legacy-v8-trial-ok'
 HOME = 773
+SYSTEM_UI_SKIP_EXIT = 42
+
+
+def foreground_failures(previous, kind, status):
+    # POSIX wait status, not raw exit code. A skip neither adds nor erases failures.
+    if kind in ('home', 'wake') and status == (SYSTEM_UI_SKIP_EXIT << 8):
+        return previous
+    return 0 if status == 0 else previous + 1
 
 def log(msg):
     print('%s %s' % (time.strftime('%Y-%m-%d %H:%M:%S'), msg))
@@ -397,7 +405,9 @@ def watch(mode):
                             log('power: %s' % state)
                         prev = state
                 else:
-                    failures = 0 if status == 0 else failures + 1
+                    failures = foreground_failures(failures, kind, status)
+                    if status == (SYSTEM_UI_SKIP_EXIT << 8):
+                        log('SYSTEM_UI_PROTECTED: intent skipped; foreground failures=%d' % failures)
                     last = now
             if not allowed(mode):
                 break

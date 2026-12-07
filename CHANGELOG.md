@@ -1,3 +1,7 @@
+# v1.8.12 — System UI Protection Refinement (ứng viên)
+
+- [Chi tiết](RELEASE_NOTES_v1.8.12.md); [bằng chứng TV v1.8.11](docs/hardware-acceptance-v1.8.11.vi.md).
+
 # v1.8.11 — BusyBox FD200 Synchronization (ứng viên)
 
 - [Chi tiết](RELEASE_NOTES_v1.8.11.md). Chưa nghiệm thu bản sửa trên TV.

@@ -13,3 +13,6 @@ Lệnh chỉ đọc trên SSH TV, chạy từng lệnh:
     tail -n 60 /tmp/infiniti-configd-supervisor.log
     cat "$D/boot-audit/$(cat /proc/sys/kernel/random/boot_id)/"*.jsonl
 Nếu màn hình đen, mất Wi-Fi hoặc lease bất thường: dừng thử; khi SSH còn truy cập, sh "$D/legacy-home.sh" permanent-off, xác minh bốn giá trị false. Không xóa journal/FAILSAFE/lock thủ công; không reboot thêm nếu chưa phục hồi. Nếu SSH mất, dùng remote và phương án phục hồi đã có, không ngắt nguồn khi đang ghi dữ liệu.
+
+## Bổ sung sau nghiệm thu v1.8.12
+Chạy [monitor 30 phút](permanent-monitor.vi.md) trước, kết thúc monitor rồi mới dùng remote. Trước và sau từng ca, chụp status, boot ID, Wi-Fi, audit; dùng giờ thực tế và ghi màn hình. Nếu SSH từ chối, ghi riêng thời điểm thử và thời điểm kết nối lại; không kết luận Wi-Fi rớt từ riêng cổng 22. Nếu lease disarm nhưng LG Home phục hồi: PASS an toàn, FAIL duy trì lease; không re-arm tự động. Kế hoạch v1.8.13 xem [nghiên cứu](permanent-wake-v1.8.13-research.vi.md).

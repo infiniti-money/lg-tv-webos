@@ -4,8 +4,8 @@ var fs=require('fs'),http=require('http'),crypto=require('crypto'),cp=require('c
 var D='/home/root/lg-tv-vibehack',F=D+'/legacy-v8-',P=D+'/configd-permanent-enabled',J=D+'/configd-home-transaction',S=D+'/configd-persistent-session',L='/tmp/infiniti-configd-supervisor.lock';
 var controls={'permanent':['permanent-arm','permanent-off'],'smart-return':['smart-return-on','smart-return-off'],'smart-persistent':['smart-persistent-on','smart-persistent-off'],'permanent-wake':['permanent-wake-on','permanent-wake-off'],'wallpaper':['wallpaper-on','wallpaper-off'],'auto-update':['auto-update-on','auto-update-off']};
 function action(k,on){return typeof k==='string'&&typeof on==='boolean'&&Object.prototype.hasOwnProperty.call(controls,k)?controls[k][on?0:1]:null;}
-function snapshot(exists){var s={};['armed','trial','enabled','wake','smart-return','smart-persistent','permanent-wake','wallpaper','ribbon','fast'].forEach(function(k){s[k]=exists(F+k);});s.permanent=exists(P);s.active=exists(J+'/active');s.journal=exists(J);s.supervisor=exists(L);s.persistentSession=exists(S);s['auto-update']=exists(D+'/auto-update-enabled');s.background=exists(D+'/boot-services-enabled');s.updating=exists('/tmp/infiniti-update-lock');return s;}
-function allowed(k,on,s){if(!action(k,on))return false;if(!on)return true;
+function snapshot(exists){var s={};['armed','trial','enabled','wake','smart-return','smart-persistent','permanent-wake','wallpaper','ribbon','fast'].forEach(function(k){s[k]=exists(F+k);});s.permanent=exists(P);s.active=exists(J+'/active');s.journal=exists(J);s.supervisor=exists(L);s.persistentSession=exists(S);s['auto-update']=exists(D+'/auto-update-enabled');s.background=exists(D+'/boot-services-enabled');s.updating=exists('/tmp/infiniti-update-lock');s.backupBusy=exists(D+'/personal-backups/lock');return s;}
+function allowed(k,on,s){if(!action(k,on))return false;if(!on)return true;if(s.backupBusy)return false;
  if(k==='auto-update')return !s.permanent&&!s.active&&!s.journal&&!s.supervisor&&!s.persistentSession&&!s.armed&&!s.trial&&!s.enabled&&!s.updating;
  if(k==='permanent')return !s['auto-update']&&!s.updating&&!s.active&&!s.journal&&!s.supervisor&&!s.armed&&!s.trial&&!s.enabled;
  if(k==='smart-return')return s.permanent&&!s.armed&&!s.trial&&!s.enabled;
@@ -30,6 +30,7 @@ function serve(){
    if(v.op==='status'&&Object.keys(v).length===2){busy=true;return state(function(s){busy=false;send(200,{state:s});});}
    if(Object.keys(v).length===2&&['backup','restore','rescue','background-off'].indexOf(v.op)>=0){
      var a={'backup':'personal-backup','restore':'personal-restore','rescue':'rescue','background-off':'background-off'}[v.op],ss=snapshot(fs.existsSync);
+     if(ss.backupBusy)return send(409,{error:'Đang sao lưu hoặc phục hồi; không thực hiện thao tác đồng thời'});
      if(ss.updating)return send(409,{error:'Đang cài cập nhật; không ngắt giữa chừng'});
      if(v.op==='backup'||v.op==='restore'){if(ss.permanent||ss.active||ss.journal||ss.supervisor||ss.wallpaper||ss.background||ss['auto-update'])return send(409,{error:'Tắt Home và dịch vụ nền trước'});}
      busy=true;return cp.execFile('/bin/sh',[D+'/legacy-home.sh',a],{maxBuffer:65536},function(e,stdout){state(function(z){busy=false;send(e?409:200,{state:z,error:e?'Chưa hoàn tất; xem nhật ký qua SSH':null,message:e?null:(v.op==='backup'?'Đã tạo bản sao lưu':v.op==='restore'?'Đã phục hồi; mở lại ứng dụng để xem thay đổi':v.op==='rescue'?'Đã thực hiện cứu hộ; xác minh trạng thái Home':'Đã tắt dịch vụ nền')});});});

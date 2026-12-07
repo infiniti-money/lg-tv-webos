@@ -18,6 +18,7 @@ no_input_hook() {
   done
 }
 check() {
+  [ ! -e "$D/personal-backups/lock" ] || { echo 'Đang sao lưu hoặc phục hồi; kiểm tra trước khi tiếp tục'; exit 1; }
   [ -f "$D/legacy-home-v8.py" ] || { echo "Install root tools first"; exit 1; }
   [ ! -e "$D/home-enabled" ] && [ ! -e /var/lib/webosbrew/init.d/97-homekey ] ||
     { echo "Existing Home hook: use existing recovery before V8"; exit 1; }
@@ -36,6 +37,7 @@ case "${1:-status}" in
     fi
     ;;
   rescue)
+    [ ! -e /tmp/infiniti-update-lock ] || { echo 'Đang cập nhật; không ngắt giữa chừng'; exit 1; }
     exec sh "$D/safe-recovery.sh"
     ;;
   background-off)
@@ -108,6 +110,8 @@ HOOK
     exec /usr/bin/node "$D/configd-home.js" "${1#configd-}"
     ;;
   status)
+    if [ -f "$P" ]; then echo 'permanent: ON'; else echo 'permanent: OFF'; fi
+    if [ -f "$D/auto-update-enabled" ]; then echo 'auto-update: ON'; else echo 'auto-update: OFF'; fi
     [ ! -d "$D/configd-home-transaction" ] || echo 'Configd journal exists; use configd-status/recover'
     for f in session armed trial enabled wake permanent-wake smart-return smart-persistent wallpaper ribbon fast; do
       if [ -f "$D/legacy-v8-$f" ]; then echo "$f: ON"; else echo "$f: OFF"; fi
@@ -295,5 +299,5 @@ HOOK
     audit_control DISABLED
     echo "V8 disarmed; observer exits after current bounded operation. Native Home untouched."
     ;;
-  *) echo "Usage: $0 personal-backup|personal-restore|rescue|auto-update-on|auto-update-off|options-session|permanent-arm|permanent-off|configd-status|configd-trial|configd-recover|configd-diagnose|status|lsm-probe|fast-on|fast-off|ribbon-probe|ribbon-on|ribbon-off|watch|arm|confirm|smart-return-on|smart-return-off|smart-persistent-on|smart-persistent-off|permanent-wake-on|permanent-wake-off|wake-on|wake-off|wallpaper-on|wallpaper-off|disable"; exit 2 ;;
+  *) echo "Usage: $0 personal-backup|personal-restore|rescue|background-off|auto-update-on|auto-update-off|options-session|permanent-arm|permanent-off|configd-status|configd-trial|configd-recover|configd-diagnose|status|lsm-probe|fast-on|fast-off|ribbon-probe|ribbon-on|ribbon-off|watch|arm|confirm|smart-return-on|smart-return-off|smart-persistent-on|smart-persistent-off|permanent-wake-on|permanent-wake-off|wake-on|wake-off|wallpaper-on|wallpaper-off|disable"; exit 2 ;;
 esac

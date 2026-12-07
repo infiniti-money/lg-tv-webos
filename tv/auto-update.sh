@@ -61,7 +61,7 @@ fi
 }
 [ -f "$FLAG" ] && [ -f "$ENABLED" ] || { log 'Skipped: disabled'; exit 0; }
 [ ! -e "$DATA/configd-permanent-enabled" ] && [ ! -d "$DATA/configd-home-transaction" ] && [ ! -f "$DATA/legacy-v8-session" ] && [ ! -f "$DATA/legacy-v8-armed" ] && [ ! -f "$DATA/legacy-v8-trial" ] && [ ! -f "$DATA/legacy-v8-enabled" ] || { log 'Deferred: Legacy V8 active'; status 'postponed: Legacy V8 active'; exit 0; }
-[ ! -e /tmp/infiniti-configd-supervisor.lock ] && [ ! -e /tmp/infiniti-legacy-v8-lock ] && [ ! -e "$DATA/configd-persistent-session" ] || { log 'Chờ Home phục hồi'; exit 0; }
+[ ! -e "$DATA/personal-backups/lock" ] && [ ! -e /tmp/infiniti-configd-supervisor.lock ] && [ ! -e /tmp/infiniti-legacy-v8-lock ] && [ ! -e "$DATA/configd-persistent-session" ] || { log 'Chờ Home phục hồi'; exit 0; }
 [ ! -f "$DATA/home-enabled" ] || { log 'Deferred: custom Home binding active'; status 'postponed: Home binding active'; exit 0; }
 LOCK=/tmp/infiniti-update-lock
 mkdir "$LOCK" 2>/dev/null || { log 'Another update is running'; exit 0; }
@@ -139,7 +139,7 @@ grep -Eq '^[0-9a-f]{64}  infiniti-tv-home\.ipk$' "$TMP/infiniti-tv-home.ipk.sha2
   log 'Update disabled during download'; exit 0;
 }
 [ ! -e "$DATA/configd-permanent-enabled" ] && [ ! -d "$DATA/configd-home-transaction" ] && [ ! -f "$DATA/legacy-v8-session" ] && [ ! -f "$DATA/legacy-v8-armed" ] && [ ! -f "$DATA/legacy-v8-trial" ] && [ ! -f "$DATA/legacy-v8-enabled" ] || { log 'Deferred: Legacy V8 enabled during download'; exit 0; }
-[ ! -e /var/luna/preferences/webosbrew_failsafe ] && [ ! -e /tmp/infiniti-configd-supervisor.lock ] && [ ! -e /tmp/infiniti-legacy-v8-lock ] && [ ! -e "$DATA/configd-persistent-session" ] || { log 'Chờ Home phục hồi'; exit 0; }
+[ ! -e "$DATA/personal-backups/lock" ] && [ ! -e /var/luna/preferences/webosbrew_failsafe ] && [ ! -e /tmp/infiniti-configd-supervisor.lock ] && [ ! -e /tmp/infiniti-legacy-v8-lock ] && [ ! -e "$DATA/configd-persistent-session" ] || { log 'Chờ Home phục hồi'; exit 0; }
 ACTIVE=$(foreground)
 [ "$ACTIVE" = com.webos.app.livetv ] || {
   log 'Deferred: launcher became active'; exit 0;

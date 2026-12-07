@@ -38,6 +38,7 @@ function preflight(permanent){
   present(D+'/home-enabled','LEGACY_HOME_ENABLED',hard);
   present(D+'/auto-update-enabled','AUTO_UPDATE_ENABLED',hard);
   present(J,'CONFIGD_JOURNAL_EXISTS',hard);
+  present(D+'/personal-backups/lock','PERSONAL_BACKUP_LOCK',hard);
   present('/tmp/infiniti-configd-recovery.lock','RECOVERY_MUTEX',hard);
   ['session','armed','trial','enabled'].forEach(function(k){present(D+'/legacy-v8-'+k,'LEGACY_'+k.toUpperCase(),hard);});
   present('/tmp/infiniti-legacy-v8-lock','OBSERVER_LOCK',hard);

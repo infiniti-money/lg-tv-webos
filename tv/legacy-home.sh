@@ -38,7 +38,10 @@ case "${1:-status}" in
     ;;
   rescue)
     [ ! -e /tmp/infiniti-update-lock ] || { echo 'Đang cập nhật; không ngắt giữa chừng'; exit 1; }
-    exec sh "$D/safe-recovery.sh"
+    sh "$D/safe-recovery.sh"
+    [ ! -e "$D/configd-home-transaction" ] || { echo 'Cứu hộ chưa hoàn tất; nhật ký vẫn còn'; exit 2; }
+    /usr/bin/node -e "require('$D/configd-home.js').read(function(e,v){if(e||v!==false)process.exit(2);})"
+    echo 'Đã xác minh quyền Home LG được phục hồi.'
     ;;
   background-off)
     [ ! -e /tmp/infiniti-update-lock ] || { echo 'Đang cập nhật; không dừng giữa chừng'; exit 1; }

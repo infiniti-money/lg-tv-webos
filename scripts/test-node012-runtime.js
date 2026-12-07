@@ -18,6 +18,7 @@ require('./test-smart-return.js');
 require('./test-smart-persistent.js');
 require('./test-persistent-supervisor.js');
 require('./test-home-options.js');
+require('./test-home-options-http.js');
 require('./test-personal-backup.js');
 require('./test-smart-return-handoff.js');
 require('./test-smart-return-supervisor.js');

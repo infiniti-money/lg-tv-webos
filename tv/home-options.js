@@ -27,6 +27,8 @@ function serve(){
    var v;try{v=JSON.parse(Buffer.concat(chunks).toString('utf8'));}catch(e){return send(400,{error:'Yêu cầu không hợp lệ'});}
    if(!v||!same(v.code,code)){fail++;return send(403,{error:'Mã không đúng'});}
    if(busy)return send(409,{error:'Đang xử lý'});
+   // Thời hạn đọc thân yêu cầu khác thời hạn thao tác đã xác thực.
+   req.socket.setTimeout(120000);
    if(v.op==='status'&&Object.keys(v).length===2){busy=true;return state(function(s){busy=false;send(200,{state:s});});}
    if(Object.keys(v).length===2&&['backup','restore','rescue','background-off'].indexOf(v.op)>=0){
      var a={'backup':'personal-backup','restore':'personal-restore','rescue':'rescue','background-off':'background-off'}[v.op],ss=snapshot(fs.existsSync);
@@ -41,7 +43,7 @@ function serve(){
    busy=true;cp.execFile('/bin/sh',[D+'/legacy-home.sh',action(v.key,v.on)],{maxBuffer:16384},function(e){state(function(s){busy=false;send(e?409:200,{state:s,error:e?'Lệnh bị chặn hoặc đang phục hồi':null});});});
   });
  });
- server.on('error',function(e){console.error('Không mở được phiên tùy chọn: '+e.message);process.exitCode=1;});
+ server.on('error',function(e){clearTimeout(t);console.error('Không mở được phiên tùy chọn: '+e.message);process.exitCode=1;});
  server.listen(9091,'127.0.0.1',function(){console.log('Mã phiên tùy chọn: '+code+' (10 phút; chỉ trên TV; Ctrl+C để đóng)');});
  var t=setTimeout(function(){server.close();},600000);
  server.on('close',function(){clearTimeout(t);});

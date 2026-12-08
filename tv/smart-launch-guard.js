@@ -2,7 +2,7 @@
 var fs=require('fs'),D='/home/root/lg-tv-vibehack',J=D+'/configd-home-transaction';
 function exists(p){return fs.existsSync(p);}
 function clear(){
-  return !['/var/luna/preferences/webosbrew_failsafe','/tmp/inputhook','/var/lib/webosbrew/init.d/inputhook','/var/lib/webosbrew/init.d/97-homekey','/tmp/infiniti-update-lock','/tmp/infiniti-configd-recovery.lock',D+'/home-enabled',D+'/auto-update-enabled',D+'/legacy-v8-enabled',D+'/legacy-v8-trial',D+'/legacy-v8-armed'].some(exists);
+  return !['/var/luna/preferences/webosbrew_failsafe','/tmp/inputhook','/var/lib/webosbrew/init.d/inputhook','/var/lib/webosbrew/init.d/97-homekey','/tmp/infiniti-update-lock','/tmp/infiniti-configd-recovery.lock',D+'/personal-backups/lock',D+'/home-enabled',D+'/auto-update-enabled',D+'/legacy-v8-enabled',D+'/legacy-v8-trial',D+'/legacy-v8-armed'].some(exists);
 }
 function lease(){
   if(!clear()||!exists(D+'/legacy-v8-permanent-wake')||!exists(D+'/configd-permanent-enabled')||!exists(D+'/legacy-v8-session')||!exists(J+'/active')||exists(J+'/stop')||!exists('/tmp/infiniti-configd-supervisor.lock')||!exists('/tmp/infiniti-legacy-v8-lock/pid'))return false;

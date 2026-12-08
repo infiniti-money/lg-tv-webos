@@ -64,6 +64,7 @@ function ribbonConflict() {
 function allowed(mode) {
   if(ribbonConflict()) return false;
   if(mode==='watch'&&process.env.INFINITI_CONFIGD_PERMANENT==='1'&&!exists(DATA+'/configd-permanent-enabled'))return false;
+  if(mode==='watch'&&process.env.INFINITI_CONFIGD_RESUME==='1'&&!exists(DATA+'/configd-home-transaction/active'))return false;
   if (exists('/var/luna/preferences/webosbrew_failsafe') ||
       exists('/var/lib/webosbrew/init.d/97-homekey') || exists(DATA+'/home-enabled')) return false;
   if (!exists('/media/developer/apps/usr/palm/applications/'+APP) &&
@@ -132,6 +133,7 @@ function renderSession(mode, closeFirst, callback, options) {
   }
   function complete(){
     if(rendered && foreground && launchOK){
+      if(mode==='smart'&&!permitted())return finish(Error('launch canceled'));
       console.log('RENDER OK; foreground: '+APP+'; '+(process.uptime()-start).toFixed(1)+'s');
       finish(null);
     }

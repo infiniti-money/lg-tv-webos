@@ -18,7 +18,7 @@ var fake={existsSync:function(k){return !!present[k];},
  statSync:function(k){return {mtime:new Date(100000+now*1000),size:100};},
  readSync:function(fd,b,len,count,offset){var s='READY: press Home 773\ninput: /dev/input/event1\n';if(offset)return 0;return b.write(s,0,'utf8');}
 };
-var child=new EE();child.kill=function(){delete present['/tmp/infiniti-legacy-v8-lock/pid'];};
+var child=new EE();child.kill=function(){delete present['/tmp/infiniti-legacy-v8-lock/pid'];child.emit('exit',0);};
 var mod={exports:{}};
 vm.runInNewContext(source+'\nmodule.exports.fixtureGuardian=guardian;',{
  module:mod,Buffer:Buffer,Date:{now:function(){return 100000+now*1000;}},

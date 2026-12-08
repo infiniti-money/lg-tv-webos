@@ -1,3 +1,7 @@
+# v1.8.15 — Duy trì Home vĩnh viễn (ứng viên)
+
+[Chi tiết](RELEASE_NOTES_v1.8.15.md) · [Hướng dẫn Tùy chọn](docs/home-options-v1.8.15.vi.md). Chưa nghiệm thu phần cứng.
+
 # v1.8.14 — Smart Return Handoff Fix (ứng viên)
 
 [Chi tiết](RELEASE_NOTES_v1.8.14.md). Sửa handoff race; chưa nghiệm thu TV.

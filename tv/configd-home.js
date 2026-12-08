@@ -38,6 +38,7 @@ function preflight(permanent){
   present(D+'/home-enabled','LEGACY_HOME_ENABLED',hard);
   present(D+'/auto-update-enabled','AUTO_UPDATE_ENABLED',hard);
   present(J,'CONFIGD_JOURNAL_EXISTS',hard);
+  present(D+'/personal-backups/lock','PERSONAL_BACKUP_LOCK',hard);
   present('/tmp/infiniti-configd-recovery.lock','RECOVERY_MUTEX',hard);
   ['session','armed','trial','enabled'].forEach(function(k){present(D+'/legacy-v8-'+k,'LEGACY_'+k.toUpperCase(),hard);});
   present('/tmp/infiniti-legacy-v8-lock','OBSERVER_LOCK',hard);
@@ -94,10 +95,13 @@ function recover(){
 }
 function foregroundSafe(cb){luna('luna://com.webos.applicationManager/getForegroundAppInfo',{},function(e,r){cb(!e&&r&&!require('./network-safe-policy.js').protectedForeground(r.appId),!e&&r?r.appId:null);},null,1000);}
 function heartbeatFresh(){try{var age=Date.now()-fs.statSync(J+'/heartbeat').mtime.getTime();return age>=0&&age<4000;}catch(e){return false;}}
-function guardian(parent,start,permanent,boot){
+function guardian(parent,start,permanent,boot,generation){
+  if(generation!==undefined&&generation!==0&&(!permanent||typeof generation!=='number'||generation<1||generation>8||generation%1!==0))return report('Invalid Guardian generation');
+  var resumed=permanent&&typeof generation==='number'&&generation>=1&&generation<=8&&generation%1===0;
+  function resumeAllowed(){if(!resumed)return true;try{var m=JSON.parse(fs.readFileSync(D+'/configd-persistent-session','utf8'));return m.boot===boot&&m.pid===parent&&m.start===start&&exists(P)&&exists(D+'/legacy-v8-smart-return')&&exists(D+'/legacy-v8-smart-persistent')&&exists(D+'/legacy-v8-ribbon')&&exists(D+'/legacy-v8-fast')&&exists('/tmp/infiniti-configd-supervisor.lock')&&!exists(D+'/legacy-v8-wake')&&!exists(D+'/legacy-v8-permanent-wake')&&!exists(J+'/stop')&&live(parent,start)&&bootId()===boot&&require('./smart-launch-guard.js').clear();}catch(e){return false;}}
   audit.record('GUARDIAN_START',{parent:parent,permanent:!!permanent,armed:exists(P)});
-  LOG=D+'/configd-home-trial-'+parent+'.log';
-  var watcher=null,stopping=false,busy=false,timer=null,deadline=process.uptime()+180,offset=0,tail='',ready=false,opened=false,owned=false,active=false,started=process.uptime(),nextRead=0,networkBaseline=null,networkFailures=0,returnCode=0;
+  LOG=D+'/configd-home-trial-'+parent+(resumed?'-g'+generation:'')+'.log';
+  var watcher=null,watcherExited=false,stopping=false,busy=false,timer=null,deadline=process.uptime()+180,offset=0,tail='',ready=false,opened=false,owned=false,active=false,started=process.uptime(),nextRead=0,networkBaseline=null,networkFailures=0,returnCode=0;
   function log(s){console.log('Configd: '+s);}
   function stop(reason){if(stopping)return;stopping=true;clearInterval(timer);audit.record('GUARDIAN_STOP',{reason:audit.reason(reason),permanent:!!permanent});log('stop: '+reason);
     if(busy)return;finish();
@@ -111,7 +115,7 @@ function guardian(parent,start,permanent,boot){
       if(watcher){try{watcher.kill('SIGTERM');}catch(x){}try{remove(D+'/legacy-v8-session');}catch(x){report(x);}}
       if(e){audit.record('ROLLBACK_RESULT',{success:false});report('ROLLBACK FAILED; journal retained: '+e);return;}
       function cleanupWhenStopped(n){
-        if(watcher&&exists('/tmp/infiniti-legacy-v8-lock/pid')){
+        if(watcher&&(!watcherExited||exists('/tmp/infiniti-legacy-v8-lock'))){
           if(n<20)return setTimeout(function(){cleanupWhenStopped(n+1);},250);
           return report('Configd restored; observer lock still present; journal retained');
         }
@@ -140,7 +144,9 @@ function guardian(parent,start,permanent,boot){
       busy=true;
       var activateLease=function(){
       if(stopping){busy=false;return finish();}
+      if(!resumeAllowed()){busy=false;return stop('resume permission revoked');}
       write(true,function(e){busy=false;if(stopping)return finish();
+        if(!resumeAllowed())return stop('resume permission revoked');
         if(e)return stop('activation failed: '+e);
         try{save(ACTIVE,'verified readback');syncDir(J);active=true;audit.record('LEASE_ACTIVE',{permanent:!!permanent,powered:networkBaseline&&networkBaseline.powered,connected:networkBaseline&&networkBaseline.connected});log(permanent?'disableHome=true; permanent lease active':'disableHome=true; lease active (max 180s)');}catch(x){stop(x);}
       });
@@ -149,12 +155,15 @@ function guardian(parent,start,permanent,boot){
       require('./network-safe-probe.js').sample(function(e,n){
         if(stopping){busy=false;return finish();}
         if(e){busy=false;return stop('network baseline unavailable');}
+        if(resumed&&(!n||!n.powered||!n.connected||!resumeAllowed())){busy=false;return stop('resume network/permission changed');}
         networkBaseline=n;
-        foregroundSafe(function(ok){
+        function verifyForeground(){foregroundSafe(function(ok,id){
           if(stopping){busy=false;return finish();}
-          if(!ok||!exists(P)||!live(parent,start)||exists(J+'/stop')||exists('/var/luna/preferences/webosbrew_failsafe')||!heartbeatFresh()){busy=false;return stop('activation safety changed');}
+          if(!ok||(resumed&&id!=='com.infinitimoney.tvhome')||!resumeAllowed()||!exists(P)||!live(parent,start)||exists(J+'/stop')||exists('/var/luna/preferences/webosbrew_failsafe')||!heartbeatFresh()){busy=false;return stop('activation safety changed');}
           activateLease();
-        });
+        });}
+        if(!resumed)return verifyForeground();
+        read(function(re,v){if(stopping){busy=false;return finish();}if(re||v!==false||!resumeAllowed()){busy=false;return stop('resume baseline changed');}luna('luna://com.webos.service.tvpower/power/getPowerState',{},function(pe,p){if(stopping){busy=false;return finish();}if(pe||!p||p.state!=='Active'||!resumeAllowed()){busy=false;return stop('resume power changed');}verifyForeground();},null,1200);});
       });return;
     }
     if(permanent){try{if(fs.statSync(LOG).size>4*1024*1024)return stop('log size limit; disarm for review');}catch(e){return stop('log unavailable');}}
@@ -175,18 +184,18 @@ function guardian(parent,start,permanent,boot){
     });
   }
   process.on('SIGTERM',function(){returnCode=0;stop('SIGTERM');});process.on('SIGINT',function(){returnCode=0;stop('SIGINT');});process.on('SIGHUP',function(){returnCode=0;stop('SIGHUP');});
-  var reasons=guardianCheck(parent,start,permanent,boot);
+  var reasons=guardianCheck(parent,start,permanent,boot);if(!resumeAllowed())reasons.push('RESUME_PERMISSION_INVALID');
   if(reasons.length){audit.record('GUARDIAN_STOP',{reason:reasons.join('_')});return report('Guardian preflight blocked: '+reasons.join(','));}
   if(permanent)log('Guardian supervisor identity and boot verified; parent='+parent);
   read(function(e,v){
     if(stopping)return;
-    var reasons=guardianCheck(parent,start,permanent,boot);
+    var reasons=guardianCheck(parent,start,permanent,boot);if(!resumeAllowed())reasons.push('RESUME_PERMISSION_INVALID');
     if(reasons.length){audit.record('GUARDIAN_STOP',{reason:reasons.join('_')});return report('Guardian preflight changed: '+reasons.join(','));}
     if(e||v!==false){audit.record('GUARDIAN_STOP',{reason:e?'CONFIGD_BASELINE_UNAVAILABLE':'BASELINE_NOT_FALSE'});return report(e||'Baseline must be false; restore manual trial first');}
-    try{fs.mkdirSync(J,448);save(J+'/journal.json',JSON.stringify({original:false,pid:process.pid,start:identity(process.pid),boot:bootId(),permanent:!!permanent}));syncDir(J);syncDir(D);owned=true;}catch(x){audit.record('GUARDIAN_STOP',{reason:'JOURNAL_CREATE_FAILED'});return report('Cannot create durable journal: '+x);}
-    try{var env={};Object.keys(process.env).forEach(function(k){env[k]=process.env[k];});env.INFINITI_CONFIGD_GUARDIAN='1';if(permanent)env.INFINITI_CONFIGD_PERMANENT='1';
+    try{fs.mkdirSync(J,448);save(J+'/journal.json',JSON.stringify({original:false,pid:process.pid,start:identity(process.pid),boot:bootId(),permanent:!!permanent,generation:resumed?generation:0}));syncDir(J);syncDir(D);owned=true;}catch(x){audit.record('GUARDIAN_STOP',{reason:'JOURNAL_CREATE_FAILED'});return report('Cannot create durable journal: '+x);}
+    try{var env={};Object.keys(process.env).forEach(function(k){env[k]=process.env[k];});env.INFINITI_CONFIGD_GUARDIAN='1';if(permanent)env.INFINITI_CONFIGD_PERMANENT='1';delete env.INFINITI_CONFIGD_RESUME;if(resumed)env.INFINITI_CONFIGD_RESUME='1';
       watcher=cp.spawn('/bin/sh',[D+'/legacy-home.sh','watch'],{stdio:'inherit',env:env});
-      watcher.on('error',function(e){stop(e);});watcher.on('exit',function(){stop('observer exited');});
+      watcher.on('error',function(e){watcherExited=true;stop(e);});watcher.on('exit',function(){watcherExited=true;stop('observer exited');});
       timer=setInterval(tick,1000);tick();
     }catch(x){stop(x);}
   });
@@ -208,11 +217,11 @@ function main(){
   if(process.getuid()!==0)return report('Root required');
   var a=process.argv[2];
   if(a==='status')return read(function(e,v){if(e)return report(e);console.log(JSON.stringify({disableHome:v,journal:exists(J),active:exists(ACTIVE),permanent:exists(P)}));});
-  if(a==='recover'){try{remove(D+'/legacy-v8-smart-return');remove(D+'/legacy-v8-permanent-wake');}catch(x){return report(x);}audit.record('DISARM_REQUEST',{reason:'MANUAL_RECOVER',armed:exists(P)});try{remove(P);syncDir(D);}catch(e){return report(e);}audit.record('DISARMED',{reason:'MANUAL_RECOVER',armed:exists(P),success:true});return recover();}
+  if(a==='recover'){try{remove(D+'/legacy-v8-smart-return');remove(D+'/legacy-v8-smart-persistent');remove(D+'/legacy-v8-permanent-wake');}catch(x){return report(x);}audit.record('DISARM_REQUEST',{reason:'MANUAL_RECOVER',armed:exists(P)});try{remove(P);syncDir(D);}catch(e){return report(e);}audit.record('DISARMED',{reason:'MANUAL_RECOVER',armed:exists(P),success:true});return recover();}
   if(a==='trial')return trial();
   if(a==='diagnose')return read(function(e,v){console.log(JSON.stringify({preflight:preflight(true),disableHome:e?null:v,readError:e?String(e):null,boot:bootId(),identity:identity(process.pid)}));if(e)process.exitCode=1;});
   if(a==='identity-probe'&&/^\d+$/.test(process.argv[3]||'')){var ok=parentProof(Number(process.argv[3]),process.argv[4],process.argv[5]);console.log('Supervisor child identity: '+ok);if(!ok)process.exitCode=1;return;}
-  if(a==='guardian'&&/^[0-9]+$/.test(process.argv[3]||''))return guardian(Number(process.argv[3]),process.argv[4],process.argv[5]==='permanent',process.argv[6]);
+  if(a==='guardian'&&/^[0-9]+$/.test(process.argv[3]||''))return guardian(Number(process.argv[3]),process.argv[4],process.argv[5]==='permanent',process.argv[6],Number(process.argv[7]||0));
   report('Usage: configd-home.js status|trial|recover');
 }
 if(require.main===module)main();

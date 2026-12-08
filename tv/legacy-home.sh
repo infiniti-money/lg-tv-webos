@@ -18,6 +18,7 @@ no_input_hook() {
   done
 }
 check() {
+  [ ! -e "$D/personal-backups/lock" ] || { echo 'Đang sao lưu hoặc phục hồi; kiểm tra trước khi tiếp tục'; exit 1; }
   [ -f "$D/legacy-home-v8.py" ] || { echo "Install root tools first"; exit 1; }
   [ ! -e "$D/home-enabled" ] && [ ! -e /var/lib/webosbrew/init.d/97-homekey ] ||
     { echo "Existing Home hook: use existing recovery before V8"; exit 1; }
@@ -28,12 +29,55 @@ check() {
   command -v /usr/bin/node >/dev/null
 }
 case "${1:-status}" in
+  personal-backup|personal-restore)
+    if [ "$1" = personal-backup ]; then
+      exec /usr/bin/node "$D/personal-backup.js" backup
+    else
+      exec /usr/bin/node "$D/personal-backup.js" restore
+    fi
+    ;;
+  rescue)
+    [ ! -e /tmp/infiniti-update-lock ] || { echo 'Đang cập nhật; không ngắt giữa chừng'; exit 1; }
+    sh "$D/safe-recovery.sh"
+    [ ! -e "$D/configd-home-transaction" ] || { echo 'Cứu hộ chưa hoàn tất; nhật ký vẫn còn'; exit 2; }
+    /usr/bin/node -e "require('$D/configd-home.js').read(function(e,v){if(e||v!==false)process.exit(2);})"
+    echo 'Đã xác minh quyền Home LG được phục hồi.'
+    ;;
+  background-off)
+    [ ! -e /tmp/infiniti-update-lock ] || { echo 'Đang cập nhật; không dừng giữa chừng'; exit 1; }
+    rm -f "$D/auto-update-enabled" "$D/boot-services-enabled" "$D/legacy-v8-wallpaper"
+    sync
+    echo 'Đã tắt dịch vụ nền; không thay đổi quyền Home.'
+    ;;
+  auto-update-off)
+    rm -f "$D/auto-update-enabled"
+    sync
+    echo 'Đã tắt tự cập nhật; không hủy trình cài đang chạy.'
+    ;;
+  auto-update-on)
+    check
+    no_input_hook || exit 1
+    [ ! -e "$P" ] && [ ! -e "$D/configd-home-transaction" ] && [ ! -e /tmp/infiniti-configd-supervisor.lock ] && [ ! -e /tmp/infiniti-legacy-v8-lock ] && [ ! -e /tmp/infiniti-update-lock ] && [ ! -e "$D/configd-persistent-session" ] || { echo 'Tắt Home vĩnh viễn và chờ phục hồi trước'; exit 1; }
+    for f in session armed trial enabled; do [ ! -e "$D/legacy-v8-$f" ] || exit 1; done
+    /usr/bin/node -e "require('$D/configd-home.js').read(function(e,v){if(e||v!==false)process.exit(1);})"
+    U=/var/lib/webosbrew/init.d/lg-tv-vibehack
+    [ -f "$D/boot.sh" ] && [ -f "$D/auto-update.sh" ] || exit 1
+    [ ! -e "$U" ] || cmp -s "$D/boot.sh" "$U" || { echo 'Hook hiện tại khác bản đã cài; cần kiểm tra qua SSH'; exit 1; }
+    umask 077
+    if [ ! -e "$U" ]; then cp "$D/boot.sh" "$U.new"; chmod 700 "$U.new"; mv "$U.new" "$U"; fi
+    touch "$D/boot-services-enabled" "$D/auto-update-enabled"
+    sync
+    echo 'Đã bật tự cập nhật bản ổn định từ lần khởi động tiếp theo.'
+    ;;
+  options-session)
+    exec /usr/bin/node "$D/home-options.js"
+    ;;
   permanent-arm)
     check
     no_input_hook || { echo 'Input Hook conflict'; exit 1; }
     [ ! -e "$D/configd-home-transaction" ] && [ ! -e /tmp/infiniti-configd-supervisor.lock ] && [ ! -e /tmp/infiniti-legacy-v8-lock ] && [ ! -e /tmp/infiniti-update-lock ] && [ ! -e "$D/auto-update-enabled" ] || { echo 'Stop active modes/update; recover first'; exit 1; }
     for f in session armed trial enabled; do [ ! -e "$D/legacy-v8-$f" ] || { echo 'Disable legacy boot/watch first'; exit 1; }; done
-    [ -f "$D/legacy-v8-ribbon" ] && [ -f "$D/legacy-v8-fast" ] && [ -f "$D/configd-supervisor.js" ] || { echo 'Select ribbon-on and fast-on; install v1.8.14 tools'; exit 1; }
+    [ -f "$D/legacy-v8-ribbon" ] && [ -f "$D/legacy-v8-fast" ] && [ -f "$D/configd-supervisor.js" ] || { echo 'Select ribbon-on and fast-on; install v1.8.15 tools'; exit 1; }
     /usr/bin/node -e "require('$D/configd-home.js').read(function(e,v){if(e||v!==false)process.exit(1);})"
     [ ! -e "$PI" ] || grep -qx '# Infiniti Configd supervisor hook' "$PI" || { echo 'Unknown hook; refusing overwrite'; exit 1; }
     audit_control ARM_INTENT
@@ -50,13 +94,14 @@ HOOK
     chmod 700 "$PI.new"
     mv "$PI.new" "$PI"
     sync
+    rm -f "$D/configd-persistent-session"
     touch "$P"
     sync
     audit_control ARMED
     echo 'Permanent Configd armed for NEXT boot only; experimental, recover-disarm on stale journal.'
     ;;
   permanent-off)
-    rm -f "$D/legacy-v8-smart-return" "$D/legacy-v8-permanent-wake"
+    rm -f "$D/legacy-v8-smart-return" "$D/legacy-v8-smart-persistent" "$D/legacy-v8-permanent-wake"
     audit_control DISARM_REQUEST
     rm -f "$P"
     sync
@@ -68,8 +113,10 @@ HOOK
     exec /usr/bin/node "$D/configd-home.js" "${1#configd-}"
     ;;
   status)
+    if [ -f "$P" ]; then echo 'permanent: ON'; else echo 'permanent: OFF'; fi
+    if [ -f "$D/auto-update-enabled" ]; then echo 'auto-update: ON'; else echo 'auto-update: OFF'; fi
     [ ! -d "$D/configd-home-transaction" ] || echo 'Configd journal exists; use configd-status/recover'
-    for f in session armed trial enabled wake permanent-wake smart-return wallpaper ribbon fast; do
+    for f in session armed trial enabled wake permanent-wake smart-return smart-persistent wallpaper ribbon fast; do
       if [ -f "$D/legacy-v8-$f" ]; then echo "$f: ON"; else echo "$f: OFF"; fi
     done
     [ ! -f /tmp/infiniti-legacy-v8.log ] || tail -n 15 /tmp/infiniti-legacy-v8.log
@@ -182,6 +229,21 @@ HOOK
     rm -f "$D/legacy-v8-trial" "$PROOF"
     echo "Confirmed. Persistent boot + Home observer starts on next cold boot."
     ;;
+  smart-persistent-on)
+    check
+    no_input_hook || exit 1
+    [ -f "$P" ] && [ -f "$D/legacy-v8-smart-return" ] || { echo 'Arm permanent and enable Smart Return first'; exit 1; }
+    [ ! -e /tmp/infiniti-configd-supervisor.lock ] && [ ! -e "$D/configd-home-transaction" ] && [ ! -e "$D/configd-persistent-session" ] && [ ! -e /tmp/infiniti-legacy-v8-lock ] && [ ! -e /tmp/infiniti-update-lock ] && [ ! -e "$D/auto-update-enabled" ] || { echo 'Persistent opt-in requires clean next boot'; exit 1; }
+    rm -f "$D/legacy-v8-wake" "$D/legacy-v8-permanent-wake"
+    umask 077
+    touch "$D/legacy-v8-smart-persistent"
+    sync
+    echo 'Experimental Persistent Return enabled for next boot; Wake OFF'
+    ;;
+  smart-persistent-off)
+    rm -f "$D/legacy-v8-smart-persistent"
+    sync
+    ;;
   smart-return-on|permanent-wake-on)
     check
     no_input_hook || { echo 'Input Hook conflict'; exit 1; }
@@ -192,12 +254,14 @@ HOOK
       touch "$D/legacy-v8-smart-return"
       echo 'Experimental Smart Return enabled for Miracast and Connection Wizard; inferred exit, not exact X event.'
     else
+      [ ! -e "$D/legacy-v8-smart-persistent" ] && [ ! -e "$D/configd-persistent-session" ] || { echo 'Persistent Return requires Wake OFF'; exit 1; }
       touch "$D/legacy-v8-permanent-wake"
       echo 'Experimental wake enabled; only a surviving valid lease may launch.'
     fi
     ;;
   smart-return-off)
-    rm -f "$D/legacy-v8-smart-return"
+    rm -f "$D/legacy-v8-smart-return" "$D/legacy-v8-smart-persistent"
+    sync
     ;;
   permanent-wake-off)
     rm -f "$D/legacy-v8-permanent-wake"
@@ -222,7 +286,7 @@ HOOK
     rm -f "$D/legacy-v8-wake" "$D/legacy-v8-permanent-wake"
     ;;
   disable)
-    rm -f "$D/legacy-v8-smart-return" "$D/legacy-v8-permanent-wake"
+    rm -f "$D/legacy-v8-smart-return" "$D/legacy-v8-smart-persistent" "$D/legacy-v8-permanent-wake"
     audit_control DISABLE_INTENT
     rm -f "$P"
     sync
@@ -238,5 +302,5 @@ HOOK
     audit_control DISABLED
     echo "V8 disarmed; observer exits after current bounded operation. Native Home untouched."
     ;;
-  *) echo "Usage: $0 permanent-arm|permanent-off|configd-status|configd-trial|configd-recover|configd-diagnose|status|lsm-probe|fast-on|fast-off|ribbon-probe|ribbon-on|ribbon-off|watch|arm|confirm|smart-return-on|smart-return-off|permanent-wake-on|permanent-wake-off|wake-on|wake-off|wallpaper-on|wallpaper-off|disable"; exit 2 ;;
+  *) echo "Usage: $0 personal-backup|personal-restore|rescue|background-off|auto-update-on|auto-update-off|options-session|permanent-arm|permanent-off|configd-status|configd-trial|configd-recover|configd-diagnose|status|lsm-probe|fast-on|fast-off|ribbon-probe|ribbon-on|ribbon-off|watch|arm|confirm|smart-return-on|smart-return-off|smart-persistent-on|smart-persistent-off|permanent-wake-on|permanent-wake-off|wake-on|wake-off|wallpaper-on|wallpaper-off|disable"; exit 2 ;;
 esac

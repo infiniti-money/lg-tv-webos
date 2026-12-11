@@ -140,8 +140,8 @@ function Apply-Theme {
  }else{
   $bg = '#F3F3F3'; $surface = '#FFFFFF'; $fg = '#202020'; $accent = '#0067C0'; $ink = '#FFFFFF'; $edge = '#B8B8B8'
  }
- foreach($c in @($f,$root,$bar,$header,$label,$status)){ $c.BackColor = [Drawing.ColorTranslator]::FromHtml($bg); $c.ForeColor = [Drawing.ColorTranslator]::FromHtml($fg) }
- foreach($c in @($ip,$out,$list,$theme)){ $c.BackColor = [Drawing.ColorTranslator]::FromHtml($surface); $c.ForeColor = [Drawing.ColorTranslator]::FromHtml($fg) }
+ foreach($c in @($f,$root,$bar,$header,$label,$status,$summary,$counter)){ $c.BackColor = [Drawing.ColorTranslator]::FromHtml($bg); $c.ForeColor = [Drawing.ColorTranslator]::FromHtml($fg) }
+ foreach($c in @($ip,$out,$list,$theme,$results,$impact)){ $c.BackColor = [Drawing.ColorTranslator]::FromHtml($surface); $c.ForeColor = [Drawing.ColorTranslator]::FromHtml($fg) }
  foreach($b in @($list,$theme,$collect,$impact)){ $b.FlatAppearance.BorderColor = [Drawing.ColorTranslator]::FromHtml($edge) }
  $collect.BackColor = [Drawing.ColorTranslator]::FromHtml($accent)
  $collect.ForeColor = [Drawing.ColorTranslator]::FromHtml($ink)
@@ -159,10 +159,21 @@ $collect.Add_Click({
   $p.FileName = $bash
   $p.WorkingDirectory = $PSScriptRoot
   $p.Arguments = 'qa.sh --collect ' + $addr.ToString()
-  $p.UseShellExecute = $true
-  [Diagnostics.Process]::Start($p) | Out-Null
-  $status.Text = 'Đã mở Git Bash | Chưa có kết luận PASS/FAIL'
-  $out.Text = 'Yêu cầu khóa SSH và khóa máy chủ đã xác minh. Báo cáo nằm trong qa-local.'
+  $p.UseShellExecute = $false
+  $p.CreateNoWindow = $true
+  $p.RedirectStandardOutput = $true
+  $p.RedirectStandardError = $true
+  $p.StandardOutputEncoding = [Text.Encoding]::UTF8
+  $p.StandardErrorEncoding = [Text.Encoding]::UTF8
+  $out.Clear()
+  foreach($item in $items.Values){$item.SubItems[1].Text='Chưa kiểm tra'}
+  $script:proc = [Diagnostics.Process]::Start($p)
+  $script:reads = @{stdout=$script:proc.StandardOutput.ReadLineAsync();stderr=$script:proc.StandardError.ReadLineAsync()}
+  $collect.Enabled=$false;$list.Enabled=$false;$ip.Enabled=$false;$impact.Enabled=$false
+  $status.Text='Đang thu thập bằng chứng SSH'
+  $clock.Restart()
+  Update-Summary
+  $timer.Start()
  } catch { $status.Text = 'Không thể khởi chạy Git Bash'; $out.Text = $_.Exception.Message }
 })
 $impact.Add_Click({

@@ -1,0 +1,114 @@
+{
+  "schema": 1,
+  "groups": [
+    {
+      "id": "SSH_ENV",
+      "paths": [
+        "qa/",
+        "qa.sh",
+        "qa-ui.ps1",
+        "QA.cmd"
+      ],
+      "hardware": true
+    },
+    {
+      "id": "INTEGRITY",
+      "paths": [
+        "install",
+        "app/",
+        "tv/",
+        "scripts/",
+        ".github/"
+      ],
+      "hardware": true
+    },
+    {
+      "id": "BACKUP",
+      "paths": [
+        "tv/personal-backup",
+        "tv/sync",
+        "app/"
+      ],
+      "hardware": true
+    },
+    {
+      "id": "PERMANENT_BOOT",
+      "paths": [
+        "tv/",
+        "install",
+        "app/"
+      ],
+      "hardware": true
+    },
+    {
+      "id": "NETWORK",
+      "paths": [
+        "tv/",
+        "app/"
+      ],
+      "hardware": true
+    },
+    {
+      "id": "HOME_RIBBON_FAST",
+      "paths": [
+        "tv/",
+        "app/"
+      ],
+      "hardware": true
+    },
+    {
+      "id": "SMART_PERSISTENT",
+      "paths": [
+        "tv/",
+        "app/"
+      ],
+      "hardware": true
+    },
+    {
+      "id": "PERFORMANCE",
+      "paths": [
+        "tv/",
+        "app/"
+      ],
+      "hardware": true
+    },
+    {
+      "id": "STANDBY_WAKE",
+      "paths": [
+        "tv/",
+        "app/"
+      ],
+      "hardware": true
+    },
+    {
+      "id": "RECOVERY_UPDATE",
+      "paths": [
+        "tv/",
+        "install",
+        "app/"
+      ],
+      "hardware": true
+    },
+    {
+      "id": "STABILITY",
+      "paths": [
+        "tv/",
+        "app/",
+        "install"
+      ],
+      "hardware": true
+    },
+    {
+      "id": "RELEASE_GATE",
+      "paths": [
+        ".github/",
+        "scripts/",
+        "qa/",
+        "app/",
+        "tv/"
+      ],
+      "hardware": true
+    }
+  ],
+  "policy": "Các nhóm phần cứng luôn cần kiểm tra trực tiếp; đường dẫn chưa phân loại buộc nghiệm thu lại."
+}

@@ -3,7 +3,10 @@ const fs=require('fs'),cp=require('child_process'),crypto=require('crypto'),path
 const ids=['VERSION_READ','CONFIGD_READ','HOME_READ','NETWORK_ONLINE','RAM_READ','BOOT_READ'];
 // All six checks measure live device state, not immutable source properties.
 function evaluate(changes,baseline,context){
- return ids.map(id=>({id,status:'RETEST',reason:'Trạng thái thiết bị thay đổi theo thời gian; không kế thừa phép đọc trực tiếp'})).concat(
+ const groups=require('./dependencies.json').groups;
+ const unknown=changes.some(p=>!groups.some(g=>g.paths.some(prefix=>p.startsWith(prefix)))&&p!=='qa/QA-SEQUENCE.md');
+ const hardware=groups.map(g=>({id:g.id,status:'RETEST',reason:unknown?'Thay đổi chưa phân loại':changes.some(p=>g.paths.some(prefix=>p.startsWith(prefix)))?'Có ảnh hưởng trực tiếp hoặc gián tiếp':'Cần xác minh trạng thái phần cứng'}));
+ return hardware.concat(ids.map(id=>({id,status:'RETEST',reason:'Trạng thái thiết bị thay đổi theo thời gian; không kế thừa phép đọc trực tiếp'}))).concat(
  (Array.isArray(baseline.checks)?baseline.checks:[]).filter(c=>c&&c.id==='SMART_RETURN_UNIT').map(c=>{
  let reason=''; 
  if(context.dirty)reason='Cây làm việc chưa sạch';

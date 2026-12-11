@@ -1,0 +1,13 @@
+'use strict';
+const assert=require('assert'),{evaluate}=require('./impact');
+const base='a'.repeat(40),b={checks:[{id:'SMART_RETURN_UNIT',status:'PASS',commit:base}]};
+const ctx={base,dirty:false,verify:()=>true};
+const result=(changes,baseline=b,context=ctx)=>evaluate(changes,baseline,context).pop().status;
+assert.equal(result(['qa/QA-SEQUENCE.md']),'INHERITED_CANDIDATE');
+assert.equal(result(['tv/smart-return.js']),'RETEST');
+assert.equal(result(['unknown.txt']),'RETEST');
+assert.equal(result([],b,{...ctx,dirty:true}),'RETEST');
+assert.equal(result([],b,{...ctx,verify:()=>false}),'RETEST');
+assert.equal(result([],{checks:[{...b.checks[0],status:'FAIL'}]}),'RETEST');
+assert(evaluate([],b,ctx).slice(0,6).every(x=>x.status==='RETEST'));
+console.log('7 kiểm thử phân tích ảnh hưởng đạt');

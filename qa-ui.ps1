@@ -3,8 +3,8 @@ Add-Type -AssemblyName System.Drawing
 $ErrorActionPreference = 'Stop'
 $f = New-Object Windows.Forms.Form
 $f.Text = 'Infiniti | Trung tâm nghiệm thu Professional'
-$f.Size = New-Object Drawing.Size(1050,760)
-$f.MinimumSize = New-Object Drawing.Size(800,550)
+$f.Size = New-Object Drawing.Size(1180,850)
+$f.MinimumSize = New-Object Drawing.Size(900,680)
 $f.StartPosition = 'CenterScreen'
 $f.Font = New-Object Drawing.Font('Segoe UI',10)
 $f.AutoScaleMode = 'Dpi'
@@ -13,7 +13,7 @@ $root.Dock = 'Fill'
 $root.Padding = New-Object Windows.Forms.Padding(20)
 $root.ColumnCount = 1
 $root.RowCount = 6
-foreach($h in @(72,90,34,48,180)){ [void]$root.RowStyles.Add((New-Object Windows.Forms.RowStyle('Absolute',$h))) }
+foreach($h in @(72,120,34,58,210)){ [void]$root.RowStyles.Add((New-Object Windows.Forms.RowStyle('Absolute',$h))) }
 [void]$root.RowStyles.Add((New-Object Windows.Forms.RowStyle('Percent',100)))
 $f.Controls.Add($root)
 $header = New-Object Windows.Forms.Label
@@ -46,6 +46,10 @@ $list = New-Action 'Thứ tự nghiệm thu' 155
 $collect = New-Action 'Thu thập bằng chứng' 170
 $theme = New-Action 'Giao diện tối' 125
 $impact = New-Action 'Git Diff / Kế thừa' 155
+$save = New-Action 'Lưu nhật ký' 130
+$open = New-Action 'Mở nhật ký cũ' 145
+$folder = New-Action 'Thư mục bằng chứng' 170
+$help = New-Action 'Sao lưu / Cứu hộ' 155
 $status = New-Object Windows.Forms.Label
 $status.Dock = 'Fill'
 $status.Text = 'Sẵn sàng | Chưa có kết quả nghiệm thu'
@@ -73,6 +77,11 @@ foreach($id in $names.Keys){
  $items[$id]=$item
 }
 $root.Controls.Add($results,0,4)
+$results.GridLines=$true
+$results.HideSelection=$false
+$results.AccessibleName='Kết quả kiểm tra chỉ đọc, không phải nghiệm thu chức năng'
+[void]$results.Columns.Add('Phạm vi',250)
+foreach($item in $items.Values){[void]$item.SubItems.Add('Bằng chứng SSH')}
 $summary = New-Object Windows.Forms.TableLayoutPanel
 $summary.Dock='Fill'
 $summary.RowCount=2
@@ -97,6 +106,10 @@ function Update-Summary {
   }
  }
  $progress.Value=$pass+$fail+$missing
+ foreach($item in $items.Values){
+  $color=switch($item.SubItems[1].Text){'PASS' {if($script:dark){'#80D9A0'}else{'#107C41'}} 'FAIL' {if($script:dark){'#FF9999'}else{'#B42318'}} 'Thiếu bằng chứng' {if($script:dark){'#FFD080'}else{'#855500'}} default {if($script:dark){'#F5F5F5'}else{'#202020'}}}
+  $item.ForeColor=[Drawing.ColorTranslator]::FromHtml($color)
+ }
  $counter.Text=('PASS: {0} | FAIL: {1} | Thiếu bằng chứng: {2} | Đang chạy: {3} | Thời gian: {4}' -f $pass,$fail,$missing,$running,$clock.Elapsed.ToString('hh\:mm\:ss'))
 }
 Update-Summary
@@ -127,7 +140,7 @@ $timer.Add_Tick({
   foreach($item in $items.Values){if($item.SubItems[1].Text -notin @('PASS','FAIL')){$item.SubItems[1].Text='Thiếu bằng chứng'}}
   $status.Text='Kết thúc thu thập | Mã thoát: '+$script:proc.ExitCode+' | Chưa nghiệm thu chức năng đầy đủ'
   $script:proc.Dispose();$script:proc=$null
-  $collect.Enabled=$true;$list.Enabled=$true;$ip.Enabled=$true;$impact.Enabled=$true
+  $collect.Enabled=$true;$list.Enabled=$true;$ip.Enabled=$true;$impact.Enabled=$true;$open.Enabled=$true;$help.Enabled=$true
  }
  Update-Summary
 })
@@ -141,11 +154,12 @@ function Apply-Theme {
   $bg = '#F3F3F3'; $surface = '#FFFFFF'; $fg = '#202020'; $accent = '#0067C0'; $ink = '#FFFFFF'; $edge = '#B8B8B8'
  }
  foreach($c in @($f,$root,$bar,$header,$label,$status,$summary,$counter)){ $c.BackColor = [Drawing.ColorTranslator]::FromHtml($bg); $c.ForeColor = [Drawing.ColorTranslator]::FromHtml($fg) }
- foreach($c in @($ip,$out,$list,$theme,$results,$impact)){ $c.BackColor = [Drawing.ColorTranslator]::FromHtml($surface); $c.ForeColor = [Drawing.ColorTranslator]::FromHtml($fg) }
- foreach($b in @($list,$theme,$collect,$impact)){ $b.FlatAppearance.BorderColor = [Drawing.ColorTranslator]::FromHtml($edge) }
+ foreach($c in @($ip,$out,$list,$theme,$results,$impact,$save,$open,$folder,$help)){ $c.BackColor = [Drawing.ColorTranslator]::FromHtml($surface); $c.ForeColor = [Drawing.ColorTranslator]::FromHtml($fg) }
+ foreach($b in @($list,$theme,$collect,$impact,$save,$open,$folder,$help)){ $b.FlatAppearance.BorderColor = [Drawing.ColorTranslator]::FromHtml($edge) }
  $collect.BackColor = [Drawing.ColorTranslator]::FromHtml($accent)
  $collect.ForeColor = [Drawing.ColorTranslator]::FromHtml($ink)
  if($script:dark){$theme.Text='Giao diện sáng'}else{$theme.Text='Giao diện tối'}
+ Update-Summary
 }
 $theme.Add_Click({$script:dark = !$script:dark; Apply-Theme})
 $list.Add_Click({$out.Text = Get-Content -Raw -Encoding UTF8 (Join-Path $PSScriptRoot 'qa/QA-SEQUENCE.md')})
@@ -169,7 +183,7 @@ $collect.Add_Click({
   foreach($item in $items.Values){$item.SubItems[1].Text='Chưa kiểm tra'}
   $script:proc = [Diagnostics.Process]::Start($p)
   $script:reads = @{stdout=$script:proc.StandardOutput.ReadLineAsync();stderr=$script:proc.StandardError.ReadLineAsync()}
-  $collect.Enabled=$false;$list.Enabled=$false;$ip.Enabled=$false;$impact.Enabled=$false
+  $collect.Enabled=$false;$list.Enabled=$false;$ip.Enabled=$false;$impact.Enabled=$false;$open.Enabled=$false;$help.Enabled=$false
   $status.Text='Đang thu thập bằng chứng SSH'
   $clock.Restart()
   Update-Summary
@@ -194,6 +208,46 @@ $impact.Add_Click({
  finally{$dialog.Dispose()}
 })
 
+$save.Add_Click({
+ $dialog=New-Object Windows.Forms.SaveFileDialog
+ $dialog.Filter='Nhật ký văn bản (*.txt)|*.txt'
+ $dialog.FileName='infiniti-qa-'+(Get-Date -Format 'yyyyMMdd-HHmmss')+'.txt'
+ try{
+  if($dialog.ShowDialog() -eq 'OK'){
+   [IO.File]::WriteAllText($dialog.FileName,$out.Text,(New-Object Text.UTF8Encoding($false)))
+   $status.Text='Đã lưu bản sao nhật ký | Không thay đổi kết quả nghiệm thu'
+  }
+ }catch{$status.Text='Không thể lưu nhật ký: '+$_.Exception.Message}
+ finally{$dialog.Dispose()}
+})
+$open.Add_Click({
+ if($script:proc){return}
+ $dialog=New-Object Windows.Forms.OpenFileDialog
+ $dialog.Filter='Nhật ký văn bản (*.txt)|*.txt'
+ try{
+  if($dialog.ShowDialog() -eq 'OK'){
+   if((Get-Item -LiteralPath $dialog.FileName).Length -gt 10485760){throw 'Nhật ký vượt giới hạn 10 MB'}
+   $out.Text=[IO.File]::ReadAllText($dialog.FileName)
+   foreach($item in $items.Values){$item.SubItems[1].Text='Chưa kiểm tra'}
+   $clock.Reset()
+   Update-Summary
+   $status.Text='Đang xem nhật ký cũ | Không tự kế thừa PASS'
+  }
+ }catch{$status.Text='Không thể mở nhật ký: '+$_.Exception.Message}
+ finally{$dialog.Dispose()}
+})
+$folder.Add_Click({
+ try{
+  $dir=Join-Path $PSScriptRoot 'qa-local'
+  if(!(Test-Path -LiteralPath $dir)){[void](New-Item -ItemType Directory -Path $dir)}
+  Invoke-Item -LiteralPath $dir
+ }catch{$status.Text='Không thể mở thư mục bằng chứng'}
+})
+$help.Add_Click({
+ if($script:proc){return}
+ [void][Windows.Forms.MessageBox]::Show(
+  $f,"Sao lưu và cứu hộ cần xác nhận riêng trên TV. Công cụ này chỉ thu thập bằng chứng SSH. Không tự khôi phục, cài đặt hoặc khởi động lại thiết bị.","An toàn thiết bị",[Windows.Forms.MessageBoxButtons]::OK,[Windows.Forms.MessageBoxIcon]::Information)
+})
 Apply-Theme
 $list.PerformClick()
 [void]$f.ShowDialog()

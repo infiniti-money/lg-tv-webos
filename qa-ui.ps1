@@ -12,8 +12,8 @@ $root = New-Object Windows.Forms.TableLayoutPanel
 $root.Dock = 'Fill'
 $root.Padding = New-Object Windows.Forms.Padding(20)
 $root.ColumnCount = 1
-$root.RowCount = 5
-foreach($h in @(72,54,34,180)){ [void]$root.RowStyles.Add((New-Object Windows.Forms.RowStyle('Absolute',$h))) }
+$root.RowCount = 6
+foreach($h in @(72,54,34,48,180)){ [void]$root.RowStyles.Add((New-Object Windows.Forms.RowStyle('Absolute',$h))) }
 [void]$root.RowStyles.Add((New-Object Windows.Forms.RowStyle('Percent',100)))
 $f.Controls.Add($root)
 $header = New-Object Windows.Forms.Label
@@ -56,7 +56,7 @@ $out.ScrollBars = 'Both'
 $out.WordWrap = $false
 $out.Dock = 'Fill'
 $out.Font = New-Object Drawing.Font('Consolas',10)
-$root.Controls.Add($out,0,4)
+$root.Controls.Add($out,0,5)
 $results = New-Object Windows.Forms.ListView
 $results.View = 'Details'
 $results.FullRowSelect = $true
@@ -71,7 +71,35 @@ foreach($id in $names.Keys){
  [void]$results.Items.Add($item)
  $items[$id]=$item
 }
-$root.Controls.Add($results,0,3)
+$root.Controls.Add($results,0,4)
+$summary = New-Object Windows.Forms.TableLayoutPanel
+$summary.Dock='Fill'
+$summary.RowCount=2
+$summary.ColumnCount=1
+$counter = New-Object Windows.Forms.Label
+$counter.Dock='Fill'
+$summary.Controls.Add($counter,0,0)
+$progress = New-Object Windows.Forms.ProgressBar
+$progress.Dock='Fill'
+$progress.Maximum=$items.Count
+$summary.Controls.Add($progress,0,1)
+$root.Controls.Add($summary,0,3)
+$clock = New-Object Diagnostics.Stopwatch
+function Update-Summary {
+ $pass=0;$fail=0;$missing=0;$running=0
+ foreach($item in $items.Values){
+  switch($item.SubItems[1].Text){
+   'PASS' {$pass++}
+   'FAIL' {$fail++}
+   'Thiếu bằng chứng' {$missing++}
+   'Đang chạy' {$running++}
+  }
+ }
+ $progress.Value=$pass+$fail+$missing
+ $counter.Text=('PASS: {0} | FAIL: {1} | Thiếu bằng chứng: {2} | Đang chạy: {3} | Thời gian: {4}' -f $pass,$fail,$missing,$running,$clock.Elapsed.ToString('hh\:mm\:ss'))
+}
+Update-Summary
+
 $script:proc=$null
 $timer = New-Object Windows.Forms.Timer
 $timer.Interval=200
@@ -94,7 +122,7 @@ function Apply-Theme {
  }else{
   $bg = '#F3F3F3'; $surface = '#FFFFFF'; $fg = '#202020'; $accent = '#0067C0'; $ink = '#FFFFFF'; $edge = '#B8B8B8'
  }
- foreach($c in @($f,$root,$bar,$header,$label,$status)){ $c.BackColor = [Drawing.ColorTranslator]::FromHtml($bg); $c.ForeColor = [Drawing.ColorTranslator]::FromHtml($fg) }
+ foreach($c in @($f,$root,$bar,$header,$label,$status,$summary,$counter)){ $c.BackColor = [Drawing.ColorTranslator]::FromHtml($bg); $c.ForeColor = [Drawing.ColorTranslator]::FromHtml($fg) }
  foreach($c in @($ip,$out,$list,$theme,$results)){ $c.BackColor = [Drawing.ColorTranslator]::FromHtml($surface); $c.ForeColor = [Drawing.ColorTranslator]::FromHtml($fg) }
  foreach($b in @($list,$theme,$collect)){ $b.FlatAppearance.BorderColor = [Drawing.ColorTranslator]::FromHtml($edge) }
  $collect.BackColor = [Drawing.ColorTranslator]::FromHtml($accent)
@@ -125,6 +153,8 @@ $collect.Add_Click({
   $script:reads = @{stdout=$script:proc.StandardOutput.ReadLineAsync();stderr=$script:proc.StandardError.ReadLineAsync()}
   $collect.Enabled=$false;$list.Enabled=$false;$ip.Enabled=$false
   $status.Text = 'Đang thu thập bằng chứng SSH...'
+  $clock.Restart()
+  Update-Summary
   $timer.Start()
  } catch { $status.Text = 'Không thể khởi chạy Git Bash'; $out.Text = $_.Exception.Message }
 })
@@ -175,11 +205,13 @@ $list.PerformClick()
  }
  if($script:proc.HasExited -and !$script:reads.stdout -and !$script:reads.stderr){
   $timer.Stop()
+  $clock.Stop()
   foreach($item in $items.Values){if($item.SubItems[1].Text -notin @('PASS','FAIL')){$item.SubItems[1].Text='Thiếu bằng chứng'}}
   $status.Text='Kết thúc thu thập | Mã thoát: '+$script:proc.ExitCode+' | Chưa nghiệm thu chức năng đầy đủ'
   $script:proc.Dispose();$script:proc=$null
   $collect.Enabled=$true;$list.Enabled=$true;$ip.Enabled=$true
  }
+ Update-Summary
 })
 $f.Add_FormClosing({param($sender,$e) if($script:proc){$e.Cancel=$true;$status.Text='Chờ kết thúc thu thập trước khi đóng cửa sổ'}})
 

@@ -12,7 +12,7 @@ function transition(s,id,now){
   next.count=s.count+1;next.ready=next.count>=2;return next;
 }
 function run(d,cb){
-  var start=d.now(),s={last:start,end:start+120,target:d.target,seen:false,count:0},done=false;
+  var start=d.now(),s={last:start,end:start+120,target:d.target,seen:d.verifiedHandoff===d.target,count:0},done=false;
   function finish(e,result){if(!done){done=true;cb(e,result||'canceled');}}
   function step(){
     if(done)return;

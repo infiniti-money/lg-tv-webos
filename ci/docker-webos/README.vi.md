@@ -24,3 +24,8 @@ Giữ nguyên CI GitHub-hosted công khai. Nếu chủ repo phê duyệt, tạo 
 5. Ghi lại run ID và kết quả thật. Không đánh dấu PASS nếu chưa có bằng chứng.
 
 Trạng thái: Docker Compose v5.6.1 đã được báo cáo trên INFINITI-SELLER; lỗi thiếu Python Windows được sửa bằng Python trong container; chưa có kết quả build/selftest sau sửa, chưa đăng ký runner. CI GitHub-hosted chỉ là kiểm thử độc lập, không chứng minh cách ly mạng thực tế trên KHOVATTU.
+
+## P2 — Sửa CRLF và vận hành giám sát
+Log INFINITI-SELLER: build 208,3 giây, PASS cấu hình Compose; selftest lỗi bash\\r do CRLF. Dockerfile chuẩn hóa LF ngay trong image, .gitattributes chỉ áp dụng thư mục runner. Chạy git pull --ff-only rồi bash verify.sh; không cần xóa cache. Workflow mới mô phỏng CRLF trước build để kiểm tra hồi quy.
+
+Sau khi selftest đạt, VM riêng và firewall đã được xác minh thực tế, quyền kho private đã kiểm tra: chạy bash supervise.sh --isolated-vm-confirmed. Script khóa phiên cục bộ, kiểm tra đăng ký trùng, cấp token mới theo từng lần thử, tối đa 3 lần khi phiên lỗi; dừng nếu còn đăng ký cũ. Không tự xóa runner, không lặp vô hạn và không tự chạy sau khi job kết thúc. Đây chưa phải dịch vụ tự khởi động theo Windows. Tại cửa sổ khác dùng bash status.sh; chỉ khi runner Online, chạy workflow thủ công bằng gh workflow run webos-smoke.yml -R infiniti-money/lg-tv-webos-ci. Kiểm tra kết quả run trên Actions; không xem exit code runner là bằng chứng job PASS.

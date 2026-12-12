@@ -13,7 +13,9 @@ RUN printf '%s\n' "$RUNNER_VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' && \
     printf '%s  %s\n' "$RUNNER_SHA256" /tmp/runner.tgz | sha256sum -c - && \
     tar -xzf /tmp/runner.tgz && rm /tmp/runner.tgz && chown -R runner:runner /home/runner
 COPY entrypoint.sh /usr/local/bin/webos-entrypoint
-RUN chmod 0755 /usr/local/bin/webos-entrypoint
+RUN sed -i 's/\r$//' /usr/local/bin/webos-entrypoint && \
+    bash -n /usr/local/bin/webos-entrypoint && \
+    chmod 0755 /usr/local/bin/webos-entrypoint
 USER 10001:10001
 ENTRYPOINT ["/usr/local/bin/webos-entrypoint"]
 CMD ["selftest"]

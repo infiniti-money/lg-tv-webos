@@ -1,0 +1,39 @@
+name: lg-tv-webos-runner
+x-runner: &runner
+  image: lg-tv-webos-runner:local
+  build:
+    context: .
+    args:
+      RUNNER_VERSION: "${RUNNER_VERSION:?Cần phiên bản runner từ GitHub}"
+      RUNNER_SHA256: "${RUNNER_SHA256:?Cần SHA256 Linux x64 từ GitHub}"
+  platform: linux/amd64
+  user: "10001:10001"
+  init: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  cpus: 2.0
+  mem_limit: 3g
+  pids_limit: 256
+  restart: "no"
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "2"
+services:
+  selftest:
+    <<: *runner
+    network_mode: none
+    read_only: true
+    tmpfs: ["/tmp:rw,nosuid,nodev,size=128m"]
+    command: ["selftest"]
+  runner:
+    <<: *runner
+    profiles: ["private-ci"]
+    stdin_open: true
+    tty: false
+    networks: [webos-ci]
+    command: ["run-private"]
+networks:
+  webos-ci:
+    driver: bridge

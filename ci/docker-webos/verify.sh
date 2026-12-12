@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
+unset RUNNER_VERSION RUNNER_SHA256
 docker info --format '{{.OSType}}/{{.Architecture}}' | grep -Eq '^linux/(x86_64|amd64)$'
 docker compose version
-bash -n entrypoint.sh start-private.sh verify.sh status.sh prepare-private.sh
+for script in entrypoint.sh start-private.sh verify.sh status.sh prepare-private.sh; do
+  bash -n "$script"
+done
 docker compose --env-file runner.env config --format json | python3 -c '
 import json,sys
 c=json.load(sys.stdin)
@@ -11,7 +14,7 @@ assert c["name"]=="lg-tv-webos-runner"
 for name,s in c["services"].items():
     assert s["user"]=="10001:10001"
     assert s["cap_drop"]==["ALL"]
-    assert "no-new-privileges:true" in s["security_opt"]
+    assert any(x in s["security_opt"] for x in ("no-new-privileges:true", "no-new-privileges=true"))
     assert not s.get("privileged") and not s.get("volumes")
     assert not s.get("ports") and s.get("network_mode")!="host"
     assert s["pids_limit"]==256

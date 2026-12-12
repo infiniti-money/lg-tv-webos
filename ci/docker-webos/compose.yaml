@@ -25,7 +25,9 @@ services:
     <<: *runner
     network_mode: none
     read_only: true
-    tmpfs: ["/tmp:rw,nosuid,nodev,size=128m"]
+    tmpfs:
+      - "/tmp:rw,nosuid,nodev,size=128m"
+      - "/home/runner/actions-runner/_diag:rw,nosuid,nodev,size=32m,uid=10001,gid=10001,mode=0700"
     command: ["selftest"]
   runner:
     <<: *runner

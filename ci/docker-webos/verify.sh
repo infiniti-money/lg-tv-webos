@@ -6,7 +6,8 @@ unset RUNNER_VERSION RUNNER_SHA256
 export MSYS2_ARG_CONV_EXCL='*'
 docker info --format '{{.OSType}}/{{.Architecture}}' | grep -Eq '^linux/(x86_64|amd64)$'
 docker compose version
-for script in entrypoint.sh start-private.sh verify.sh status.sh prepare-private.sh; do
+sed 's/\r$//' entrypoint.sh | bash -n
+for script in start-private.sh verify.sh status.sh prepare-private.sh supervise.sh; do
   bash -n "$script"
 done
 docker compose --env-file runner.env --profile private-ci config --quiet

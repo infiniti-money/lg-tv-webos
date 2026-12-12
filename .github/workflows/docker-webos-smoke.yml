@@ -1,0 +1,19 @@
+name: Docker webOS — kiểm thử cách ly
+on:
+  pull_request:
+    paths:
+      - 'ci/docker-webos/**'
+      - '.github/workflows/docker-webos-smoke.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Build và selftest không đăng ký runner
+        run: bash ci/docker-webos/verify.sh

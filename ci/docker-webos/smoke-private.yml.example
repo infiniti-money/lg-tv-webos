@@ -1,0 +1,21 @@
+name: Kiểm tra runner webOS nội bộ
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: [self-hosted, linux, x64, webos]
+    timeout-minutes: 5
+    steps:
+      - name: Kiểm tra môi trường không truy cập TV
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(id -u)" = 10001
+          test ! -S /var/run/docker.sock
+          test ! -e ~/.ssh
+          git --version
+          python3 --version
+          shellcheck --version
+          echo "PASS: runner webOS nội bộ" >> "$GITHUB_STEP_SUMMARY"
